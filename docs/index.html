@@ -1,0 +1,2205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MapRankings — College Basketball Model</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #120D0C;
+    --panel: #1C1211;
+    --panel-alt: #251815;
+    --panel-hover: #2E1B18;
+    --amber: #E84E58;
+    --amber-dim: #A34049;
+    --amber-solid: #990000;
+    --amber-glow: rgba(232,78,88,0.35);
+    --teal: #3FA796;
+    --teal-glow: rgba(63,167,150,0.2);
+    --red: #D97706;
+    --red-glow: rgba(217,119,6,0.2);
+    --text: #FFFFFF;
+    --muted: rgba(255,255,255,0.58);
+    --muted-dim: rgba(255,255,255,0.36);
+    --border: rgba(255,255,255,0.12);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+    background-image:
+      radial-gradient(ellipse 900px 500px at 15% -5%, rgba(153,0,0,0.12), transparent),
+      radial-gradient(ellipse 700px 500px at 100% 10%, rgba(63,167,150,0.05), transparent);
+  }
+  .mono { font-family: 'IBM Plex Mono', monospace; }
+  .display { font-family: 'Bebas Neue', sans-serif; letter-spacing: 0.02em; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+
+  /* ---------- Header ---------- */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 28px 5vw 0;
+    position: sticky;
+    top: 0;
+    background: rgba(18,13,12,0.92);
+    backdrop-filter: blur(10px);
+    z-index: 100;
+  }
+  .brand-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    max-width: 1200px;
+    margin: 0 auto;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 18px;
+  }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .brand .mark {
+    width: 12px; height: 12px;
+    background: var(--amber-solid);
+    border-radius: 2px;
+    display: inline-block;
+    transform: rotate(45deg);
+    box-shadow: 0 0 14px var(--amber-glow);
+  }
+  .brand h1 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 32px;
+    letter-spacing: 0.04em;
+    color: var(--text);
+  }
+  .brand .tag {
+    color: var(--muted);
+    font-size: 13px;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .meta-strip {
+    color: var(--muted-dim);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    text-align: right;
+  }
+  .meta-strip .num { color: var(--amber); }
+  .year-select-wrap { margin-top: 10px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .year-select-label { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted-dim); letter-spacing: 0.08em; }
+  .year-select {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    color: var(--amber);
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 600;
+    font-size: 13px;
+    padding: 7px 12px;
+    border-radius: 6px;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+  }
+  .year-select:hover, .year-select:focus { border-color: var(--amber-dim); }
+  .year-select option { background: var(--panel); color: var(--text); }
+  .conf-select {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12.5px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+  }
+  .conf-select:hover, .conf-select:focus { border-color: var(--amber-dim); }
+  .conf-select option { background: var(--panel); color: var(--text); }
+
+  nav {
+    max-width: 1200px;
+    margin: 0 auto;
+    display: flex;
+    gap: 4px;
+  }
+  nav button {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    padding: 12px 18px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+  nav button .idx { color: var(--muted-dim); margin-right: 8px; }
+  nav button:hover { color: var(--text); }
+  nav button.active { color: var(--amber); border-bottom-color: var(--amber); }
+  nav button.active .idx { color: var(--amber); }
+
+  main { max-width: 1200px; margin: 0 auto; padding: 40px 5vw 100px; }
+  section { display: none; animation: fadeIn 0.35s ease; }
+  section.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+  .section-head { margin-bottom: 28px; max-width: 680px; }
+  .eyebrow {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--amber);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .year-badge { color: var(--text); background: var(--panel-alt); border: 1px solid var(--border); padding: 2px 8px; border-radius: 4px; text-transform: none; letter-spacing: normal; }
+  .section-head h2 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 40px;
+    letter-spacing: 0.02em;
+    line-height: 1;
+    margin-bottom: 10px;
+  }
+  .section-head p { color: var(--muted); font-size: 15px; line-height: 1.6; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px;
+  }
+  .chart-panel { margin-bottom: 28px; height: 480px; }
+  .chart-panel canvas { max-height: 430px; }
+
+  /* ---------- Table controls ---------- */
+  .table-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .search-box {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 9px 14px;
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    width: 240px;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  .search-box:focus { border-color: var(--amber-dim); }
+  .search-box::placeholder { color: var(--muted-dim); }
+  .row-count { color: var(--muted-dim); font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  thead th {
+    text-align: left;
+    padding: 10px 14px;
+    color: var(--muted);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  thead th:hover { color: var(--amber); }
+  thead th.sorted { color: var(--amber); }
+  thead th .arrow { opacity: 0.6; margin-left: 3px; }
+  tbody td { padding: 9px 14px; border-bottom: 1px solid rgba(255,255,255,0.06); font-family: 'IBM Plex Mono', monospace; }
+  tbody td.team-name { font-family: 'Inter', sans-serif; font-weight: 600; }
+  tbody tr:hover { background: var(--panel-hover); }
+  .rank-badge {
+    display: inline-block;
+    width: 26px; text-align: center;
+    color: var(--muted-dim);
+  }
+  .pct-bar-wrap { display: flex; align-items: center; gap: 8px; }
+  .pct-bar-track { width: 60px; height: 5px; background: var(--panel-alt); border-radius: 3px; overflow: hidden; }
+  .pct-bar-fill { height: 100%; background: var(--amber); border-radius: 3px; }
+  .margin-pos { color: var(--teal); }
+  .tourney-badge {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    font-weight: 600;
+    margin-left: 7px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+  .tourney-badge.champ { background: rgba(255,215,0,0.18); color: #FFD700; }
+  .tourney-badge.runnerup { background: rgba(192,192,192,0.18); color: #C0C0C0; }
+  .tourney-badge.other { background: var(--panel-alt); color: var(--muted); }
+  .stat-rank { color: var(--muted-dim); font-size: 10.5px; margin-left: 3px; }
+  .margin-neg { color: var(--red); }
+  .table-scroll { max-height: 560px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+  .table-scroll table { border-collapse: separate; border-spacing: 0; }
+  .table-scroll thead th { position: sticky; top: 0; background: var(--panel); z-index: 2; }
+
+  /* ---------- Today's matchups ---------- */
+  .today-panel {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .today-frame {
+    display: none;
+    width: 100%;
+    height: 820px;
+    border: 0;
+    background: var(--bg);
+  }
+  .today-frame.active { display: block; }
+  .today-fallback {
+    color: var(--muted-dim);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    padding: 40px 20px;
+    text-align: center;
+  }
+
+  /* ---------- Matchup builder ---------- */
+  .matchup-grid {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 20px;
+    align-items: center;
+    margin-bottom: 24px;
+  }
+  .team-picker { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 22px; position: relative; }
+  .team-picker .side-label { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted-dim); letter-spacing: 0.08em; margin-bottom: 10px; }
+  .team-picker input {
+    width: 100%;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 14px;
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 16px;
+    outline: none;
+  }
+  .team-picker input:focus { border-color: var(--amber-dim); }
+  .autocomplete-list {
+    position: absolute;
+    left: 22px; right: 22px; top: 90px;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    max-height: 220px;
+    overflow-y: auto;
+    z-index: 30;
+    display: none;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.4);
+  }
+  .autocomplete-list.open { display: block; }
+  .autocomplete-list div { padding: 9px 14px; font-size: 13.5px; cursor: pointer; }
+  .autocomplete-list div:hover, .autocomplete-list div.hi { background: var(--panel-hover); color: var(--amber); }
+  .team-stats-mini { display: flex; gap: 14px; margin-top: 14px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .team-stats-mini span b { color: var(--text); }
+
+  .vs-badge {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 26px;
+    color: var(--amber-dim);
+    text-align: center;
+  }
+
+  .site-toggle { display: flex; justify-content: center; gap: 8px; margin-bottom: 24px; }
+  .site-toggle button {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12.5px;
+    letter-spacing: 0.05em;
+    padding: 10px 20px;
+    border-radius: 20px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .site-toggle button.active { background: var(--amber-glow); border-color: var(--amber-dim); color: var(--amber); }
+  .filter-row { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 12px; flex-wrap: wrap; }
+  .filter-label { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted-dim); letter-spacing: 0.08em; width: 150px; text-align: right; }
+  .filter-row .site-toggle { margin-bottom: 0; justify-content: flex-start; }
+
+  /* ---------- Bracket / Simulator ---------- */
+  .round-group { margin-bottom: 32px; }
+  .round-group-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--amber);
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .matchup-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .matchup-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    font-size: 13px;
+  }
+  .matchup-card.correct { border-color: rgba(63,167,150,0.5); background: linear-gradient(180deg, rgba(63,167,150,0.08), var(--panel) 40%); }
+  .matchup-card.incorrect { border-color: rgba(217,119,6,0.5); background: linear-gradient(180deg, rgba(217,119,6,0.08), var(--panel) 40%); }
+  .matchup-card .mc-team { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; }
+  .matchup-card .mc-team.mc-winner .mc-name { color: var(--text); font-weight: 700; }
+  .matchup-card .mc-team.mc-loser .mc-name { color: var(--muted-dim); }
+  .matchup-card .mc-seed { font-family: 'IBM Plex Mono', monospace; color: var(--muted-dim); font-size: 11px; margin-right: 6px; }
+  .matchup-card .mc-name { font-family: 'Inter', sans-serif; font-size: 13.5px; }
+  .matchup-card .mc-score { font-family: 'IBM Plex Mono', monospace; font-size: 13px; }
+  .matchup-card .mc-meta {
+    margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border);
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted-dim);
+    display: flex; justify-content: space-between;
+  }
+  .matchup-card .mc-badge {
+    display: inline-block; font-family: 'IBM Plex Mono', monospace; font-size: 9.5px;
+    letter-spacing: 0.06em; padding: 1px 6px; border-radius: 3px; margin-left: 6px;
+  }
+  .matchup-card.correct .mc-badge { background: rgba(63,167,150,0.2); color: var(--teal); }
+  .matchup-card.incorrect .mc-badge { background: rgba(217,119,6,0.2); color: var(--red); }
+  .matchup-card.projected .mc-badge { background: var(--amber-glow); color: var(--amber); }
+
+  /* ---------- Bracket tree ---------- */
+  .region-block { margin-bottom: 40px; }
+  .region-block-title {
+    font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.1em;
+    text-transform: uppercase; color: var(--amber); margin-bottom: 12px;
+  }
+  .tree-scroll { overflow-x: auto; padding-bottom: 8px; }
+  .bracket-tree { position: relative; }
+  .tree-box {
+    position: absolute;
+    width: 208px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 12px;
+    overflow: hidden;
+  }
+  .tree-box.correct { border-color: rgba(63,167,150,0.55); }
+  .tree-box.incorrect { border-color: rgba(217,119,6,0.55); }
+  .tree-box.projected { border-color: rgba(153,0,0,0.5); }
+  .tree-box .tb-team { display: flex; justify-content: space-between; align-items: center; padding: 4px 9px; }
+  .tree-box .tb-team.tb-winner { background: rgba(255,255,255,0.03); }
+  .tree-box .tb-team.tb-winner .tb-name { color: var(--text); font-weight: 700; }
+  .tree-box .tb-team.tb-loser .tb-name { color: var(--muted-dim); }
+  .tree-box .tb-seed { font-family: 'IBM Plex Mono', monospace; color: var(--muted-dim); font-size: 10.5px; margin-right: 5px; }
+  .tree-box .tb-name { font-family: 'Inter', sans-serif; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
+  .tree-box .tb-score { font-family: 'IBM Plex Mono', monospace; font-size: 12px; flex-shrink: 0; }
+  .tree-box .tb-meta {
+    padding: 3px 9px; border-top: 1px dashed var(--border);
+    font-family: 'IBM Plex Mono', monospace; font-size: 9.5px; color: var(--muted-dim);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .bracket-line { position: absolute; background: var(--border); }
+  .bracket-line-h { height: 1.5px; }
+  .bracket-line-v { width: 1.5px; }
+
+
+  .quad-label {
+    position: absolute;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    color: var(--muted-dim);
+    background: var(--panel);
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    z-index: 5;
+    pointer-events: none;
+  }
+  .quad-label-tr { top: 56px; right: 34px; color: var(--teal); border-color: rgba(63,167,150,0.35); }
+  .quad-label-tl { top: 56px; left: 34px; }
+  .quad-label-br { bottom: 34px; right: 34px; }
+  .quad-label-bl { bottom: 34px; left: 34px; color: var(--red); border-color: rgba(217,119,6,0.35); }
+
+  .predict-btn {
+    display: block;
+    margin: 0 auto 32px;
+    background: var(--amber-solid);
+    color: #FFFFFF;
+    border: none;
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 600;
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    padding: 14px 38px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+    box-shadow: 0 8px 24px var(--amber-glow);
+  }
+  .predict-btn:hover { transform: translateY(-1px); box-shadow: 0 10px 30px var(--amber-glow); }
+  .predict-btn:active { transform: translateY(0); }
+
+  /* ---------- Scoreboard result ---------- */
+  .scoreboard {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 40px;
+    text-align: center;
+    display: none;
+  }
+  .scoreboard.show { display: block; animation: fadeIn 0.4s ease; }
+  .scoreboard .board-row {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 24px;
+  }
+  .scoreboard .team-block .name { font-family: 'Inter', sans-serif; font-weight: 700; font-size: 16px; margin-bottom: 6px; color: var(--muted); }
+  .scoreboard .team-block.winner .name { color: var(--text); }
+  .scoreboard .team-block .score {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 84px;
+    line-height: 1;
+    color: var(--muted-dim);
+  }
+  .scoreboard .team-block.winner .score { color: var(--amber); text-shadow: 0 0 30px var(--amber-glow); }
+  .scoreboard .dash { font-family: 'Bebas Neue', sans-serif; font-size: 54px; color: var(--muted-dim); }
+  .scoreboard .site-note { margin-top: 10px; color: var(--muted-dim); font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.05em; }
+
+  .prob-bar-wrap { margin-top: 32px; }
+  .prob-labels { display: flex; justify-content: space-between; font-family: 'IBM Plex Mono', monospace; font-size: 13px; margin-bottom: 8px; }
+  .prob-bar-track { height: 14px; border-radius: 7px; overflow: hidden; display: flex; background: var(--panel-alt); }
+  .prob-bar-fill-a { background: var(--amber); height: 100%; transition: width 0.6s cubic-bezier(.2,.9,.3,1); }
+  .prob-bar-fill-b { background: var(--muted-dim); height: 100%; transition: width 0.6s cubic-bezier(.2,.9,.3,1); }
+  .margin-readout { margin-top: 20px; color: var(--muted); font-size: 14px; }
+  .margin-readout b { color: var(--text); font-family: 'IBM Plex Mono', monospace; }
+  .methodology-note {
+    margin-top: 28px;
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+    color: var(--muted-dim);
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 24px 5vw;
+    text-align: center;
+    color: var(--muted-dim);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11.5px;
+  }
+
+  @media (max-width: 760px) {
+    .matchup-grid { grid-template-columns: 1fr; }
+    .vs-badge { transform: rotate(90deg); }
+    .today-frame { height: 1100px; }
+    .scoreboard .team-block .score { font-size: 48px; }
+    .section-head h2 { font-size: 32px; }
+    nav { overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand-row">
+    <div class="brand">
+      <span class="mark"></span>
+      <h1>MAPRANKINGS</h1>
+      <span class="tag">/ college basketball model</span>
+    </div>
+    <div class="meta-strip">
+      <span class="num" id="metaGames">124,529</span> games trained &nbsp;·&nbsp; <span class="num" id="metaSeasons">2003–2026</span> &nbsp;·&nbsp; <span class="num" id="metaAccuracy">73.3%</span> pre-game win accuracy*
+      <div class="year-select-wrap">
+        <div class="site-toggle" id="leagueSelect" style="margin-bottom:0;">
+          <button class="active" data-league="mens">MEN'S</button>
+          <button data-league="womens">WOMEN'S</button>
+        </div>
+        <span class="year-select-label">SEASON</span>
+        <select id="yearSelect" class="year-select"></select>
+      </div>
+    </div>
+  </div>
+  <nav>
+    <button class="tab-btn active" data-tab="rankings"><span class="idx">01</span>RANKINGS</button>
+    <button class="tab-btn" data-tab="today"><span class="idx">02</span>TODAY'S MATCHUPS</button>
+    <button class="tab-btn" data-tab="matchup"><span class="idx">03</span>MATCHUP</button>
+    <button class="tab-btn" data-tab="quadrant"><span class="idx">04</span>QUADRANT</button>
+    <button class="tab-btn" data-tab="alltime"><span class="idx">05</span>ALL-TIME</button>
+    <button class="tab-btn" data-tab="trajectory"><span class="idx">06</span>TRAJECTORY</button>
+    <button class="tab-btn" data-tab="bracket"><span class="idx">07</span>BRACKET</button>
+    <button class="tab-btn" data-tab="simulator"><span class="idx">08</span>SIMULATOR</button>
+  </nav>
+</header>
+
+<main>
+
+  <!-- ================= RANKINGS ================= -->
+  <section id="rankings" class="active">
+    <div class="section-head">
+      <div class="eyebrow">Season simulation — <span class="year-badge" id="yearBadgeRankings">2026</span></div>
+      <h2>If every team played every team</h2>
+      <p>Every rated team simulated against every other team on a neutral court. Rank and Win % are built from win <em>probability</em>, not a coin-flip binary — an 80% favorite earns 0.8 expected wins and 0.2 losses for that game, summed across every opponent. Record is the team's actual win-loss record.</p>
+    </div>
+
+    <div class="table-controls">
+      <input type="text" id="rankingsSearch" class="search-box" placeholder="Search team…">
+      <select id="rankingsConfFilter" class="conf-select"><option value="">All Conferences</option></select>
+      <span class="row-count" id="rankingsCount"></span>
+    </div>
+    <div class="table-scroll">
+      <table id="rankingsTable">
+        <thead>
+          <tr>
+            <th data-key="rank" data-type="num">Rank</th>
+            <th data-key="team" data-type="str">Team</th>
+            <th data-key="record" data-type="str">Record</th>
+            <th data-key="win_pct" data-type="num">Win %</th>
+            <th data-key="avg_margin" data-type="num">Avg Margin</th>
+            <th data-key="adj_o" data-type="num">AdjO</th>
+            <th data-key="adj_d" data-type="num">AdjD</th>
+          </tr>
+        </thead>
+        <tbody id="rankingsBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ================= TODAY'S MATCHUPS ================= -->
+  <section id="today">
+    <div class="section-head">
+      <div class="eyebrow">Today's slate — live projections</div>
+      <h2>Today's matchups</h2>
+      <p>Unplayed Division I games with model projections and the latest posted line. Use the Men's / Women's button in the header to switch the slate; this view is rebuilt by the nightly refresh.</p>
+    </div>
+
+    <div class="today-panel">
+      <iframe id="todayMen" class="today-frame active" src="https://maphsa44.github.io/Maprankings_Website_Data/Mens_Todays_Matchups.html" title="Men's today's matchups" loading="lazy"></iframe>
+      <iframe id="todayWomen" class="today-frame" src="https://maphsa44.github.io/Maprankings_Website_Data/Womens_Todays_Matchups.html" title="Women's today's matchups" loading="lazy"></iframe>
+    </div>
+  </section>
+
+  <!-- ================= MATCHUP ================= -->
+  <section id="matchup">
+    <div class="section-head">
+      <div class="eyebrow">Tale of the tape — <span class="year-badge" id="yearBadgeMatchup">2026</span></div>
+      <h2>Build a matchup</h2>
+      <p>Pick any two teams from the selected season. This runs the same opponent-adjusted efficiency formula that seeds the trained model, live in your browser.</p>
+    </div>
+
+    <div class="site-toggle" id="siteToggle">
+      <button class="active" data-site="home">Team A hosts</button>
+      <button data-site="neutral">Neutral court</button>
+      <button data-site="away">Team B hosts</button>
+    </div>
+
+    <div class="matchup-grid">
+      <div class="team-picker">
+        <div class="side-label">TEAM A</div>
+        <input type="text" id="teamAInput" placeholder="Start typing a team…" autocomplete="off">
+        <div class="autocomplete-list" id="teamAList"></div>
+        <div class="team-stats-mini" id="teamAStats"></div>
+      </div>
+      <div class="vs-badge">VS</div>
+      <div class="team-picker">
+        <div class="side-label">TEAM B</div>
+        <input type="text" id="teamBInput" placeholder="Start typing a team…" autocomplete="off">
+        <div class="autocomplete-list" id="teamBList"></div>
+        <div class="team-stats-mini" id="teamBStats"></div>
+      </div>
+    </div>
+
+    <button class="predict-btn" id="predictBtn">RUN PREDICTION</button>
+
+    <div class="scoreboard" id="scoreboard">
+      <div class="board-row">
+        <div class="team-block" id="blockA">
+          <div class="name" id="nameA">—</div>
+          <div class="score" id="scoreA">–</div>
+        </div>
+        <div class="dash">–</div>
+        <div class="team-block" id="blockB">
+          <div class="name" id="nameB">—</div>
+          <div class="score" id="scoreB">–</div>
+        </div>
+      </div>
+      <div class="site-note" id="siteNote"></div>
+
+      <div class="prob-bar-wrap">
+        <div class="prob-labels">
+          <span id="probLabelA">Team A 50%</span>
+          <span id="probLabelB">Team B 50%</span>
+        </div>
+        <div class="prob-bar-track">
+          <div class="prob-bar-fill-a" id="probFillA" style="width:50%"></div>
+          <div class="prob-bar-fill-b" id="probFillB" style="width:50%"></div>
+        </div>
+      </div>
+
+      <div class="margin-readout" id="marginReadout"></div>
+
+      <div class="methodology-note">
+        Live estimate from the opponent-adjusted efficiency formula (AdjO × opponent AdjD, tempo-scaled). Home-court advantage is team-specific — estimated from each team's own prior-season home performance (shrunk toward the D1 average for teams with limited history) rather than a flat league constant. Win probability comes from an isotonic calibration curve fit on tens of thousands of real historical games (regular season plus prior tournaments), separately for each league, rather than a fixed statistical assumption — this is also what powers the Rankings and All-Time tabs' win percentages now.
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= QUADRANT ================= -->
+  <section id="quadrant">
+    <div class="section-head">
+      <div class="eyebrow">Offense vs. defense — <span class="year-badge" id="yearBadgeQuadrant">2026</span></div>
+      <h2>The four-quadrant map</h2>
+      <p>Every team plotted by adjusted defensive efficiency (right = better) against adjusted offensive efficiency (up = better), relative to the Division I average for the season. Dashed lines mark that average, splitting the floor into four quadrants. Defaults to the actual tournament field for the season — everyone who made it in, not just a top-N cutoff. Each badge is a generated monogram, not an official team logo — hover any badge for the full name and record.</p>
+    </div>
+
+    <div class="site-toggle" id="quadrantToggle">
+      <button class="active" data-scope="tourney">Made Tournament</button>
+      <button data-scope="all">All teams</button>
+    </div>
+    <div id="quadrantFallbackNote" style="display:none; text-align:center; color:var(--muted-dim); font-family:'IBM Plex Mono',monospace; font-size:12px; margin-bottom:16px;"></div>
+    <div id="quadrantLegendNote" style="display:none; text-align:center; color:var(--muted-dim); font-family:'IBM Plex Mono',monospace; font-size:11.5px; margin-bottom:16px;"></div>
+
+    <div class="table-controls" style="justify-content:center; margin-bottom: 20px;">
+      <input type="text" id="quadrantSearch" class="search-box" placeholder="Highlight a team…" style="width:280px;">
+      <select id="quadrantConfFilter" class="conf-select"><option value="">All Conferences</option></select>
+    </div>
+
+    <div class="panel" style="position:relative; padding: 46px 24px 24px;">
+      <div class="quad-label quad-label-tr">ELITE</div>
+      <div class="quad-label quad-label-tl">OFFENSE-FIRST</div>
+      <div class="quad-label quad-label-br">DEFENSE-FIRST</div>
+      <div class="quad-label quad-label-bl">STRUGGLING</div>
+      <div style="height:600px;">
+        <canvas id="quadrantChart"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ALL-TIME ================= -->
+  <section id="alltime">
+    <div class="section-head">
+      <div class="eyebrow">Program strength — <span id="alltimeWindowLabel">2003–2026</span></div>
+      <h2>The all-time leaderboard</h2>
+      <p>Every team's round-robin ranking from each qualifying season in the selected window is averaged together — win probability, season rank, and margin all get equal weight per season. This rewards sustained excellence over a single great year, so a minimum share of seasons played is required before a team shows up here. Regular-season strength alone can undersell a team that peaks in March — switch to "+ Tournament success" to blend in actual tournament wins, weighted by how deep the run went (a championship counts far more than a first-round exit).</p>
+    </div>
+
+    <div class="filter-row">
+      <span class="filter-label">Window</span>
+      <div class="site-toggle" id="alltimeWindowToggle">
+        <button data-window="5">Last 5</button>
+        <button data-window="10">Last 10</button>
+        <button data-window="15">Last 15</button>
+        <button data-window="20">Last 20</button>
+        <button class="active" data-window="all">All-time</button>
+      </div>
+    </div>
+    <div class="filter-row">
+      <span class="filter-label">Min. seasons played</span>
+      <div class="site-toggle" id="alltimeMinToggle">
+        <button data-tier="any">Any</button>
+        <button class="active" data-tier="half">≥50% of window</button>
+        <button data-tier="most">≥80% of window</button>
+      </div>
+    </div>
+    <div class="filter-row">
+      <span class="filter-label">Ranked by</span>
+      <div class="site-toggle" id="alltimeModeToggle">
+        <button class="active" data-mode="regular">Regular season</button>
+        <button data-mode="blended">+ Tournament success</button>
+      </div>
+    </div>
+
+    <div class="table-controls">
+      <input type="text" id="alltimeSearch" class="search-box" placeholder="Search team…">
+      <select id="alltimeConfFilter" class="conf-select"><option value="">All Conferences</option></select>
+      <span class="row-count" id="alltimeCount"></span>
+    </div>
+    <div class="table-scroll">
+      <table id="alltimeTable">
+        <thead>
+          <tr>
+            <th data-key="all_time_rank" data-type="num">Rank</th>
+            <th data-key="team" data-type="str">Team</th>
+            <th data-key="seasons" data-type="num">Seasons</th>
+            <th data-key="avg_win_pct" data-type="num">Avg Win %</th>
+            <th data-key="avg_margin" data-type="num">Avg Margin</th>
+            <th data-key="championships" data-type="num">Titles</th>
+            <th data-key="final_fours" data-type="num">Final Fours</th>
+            <th data-key="tourney_points" data-type="num">Tourney Pts</th>
+            <th data-key="best_rank" data-type="num">Best Season</th>
+          </tr>
+        </thead>
+        <tbody id="alltimeBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ================= TRAJECTORY ================= -->
+  <section id="trajectory">
+    <div class="section-head">
+      <div class="eyebrow">Season-by-season movement</div>
+      <h2>Ranking history, 2003–2026</h2>
+      <p>Every season's round-robin rank plotted year over year. By default this shows the top 25 all-time programs so it stays readable — search for any team to isolate just its own line.</p>
+    </div>
+
+    <div class="matchup-grid" style="grid-template-columns: 1fr; max-width: 480px; margin: 0 auto 24px;">
+      <div class="team-picker" style="position:relative;">
+        <div class="side-label">FOCUS ON A TEAM</div>
+        <input type="text" id="trajectoryInput" placeholder="Start typing a team…" autocomplete="off">
+        <div class="autocomplete-list" id="trajectoryList"></div>
+      </div>
+    </div>
+    <div style="text-align:center; margin-bottom: 20px;">
+      <button class="predict-btn" id="trajectoryReset" style="padding: 10px 24px; font-size: 12px;">SHOW TOP 25 ALL-TIME</button>
+    </div>
+
+    <div class="panel chart-panel" style="height: 560px;">
+      <canvas id="trajectoryChart"></canvas>
+    </div>
+  </section>
+
+  <!-- ================= BRACKET ================= -->
+  <section id="bracket">
+    <div class="section-head">
+      <div class="eyebrow">Tournament bracket — <span class="year-badge" id="yearBadgeBracket">2026</span></div>
+      <h2>Round by round</h2>
+      <p id="bracketDescription">Every actual tournament game, with the model's pre-tournament predicted score and win probability alongside the real result. Correct calls and misses are marked separately.</p>
+    </div>
+    <div id="bracketEmptyState" style="display:none; text-align:center; padding: 60px 20px; color: var(--muted-dim); font-family:'IBM Plex Mono',monospace; font-size:13px;">
+      No seeded bracket available for this season.
+    </div>
+    <div class="site-toggle" id="bracketSectionToggle">
+      <button data-section="playin">Play-In</button>
+      <button class="active" data-section="early">Round of 64 / 32 / Sweet 16</button>
+      <button data-section="final">Elite 8 / Final Four / Championship</button>
+    </div>
+    <div id="bracketRounds"></div>
+  </section>
+
+  <!-- ================= SIMULATOR ================= -->
+  <section id="simulator">
+    <div class="section-head">
+      <div class="eyebrow">Monte Carlo — <span class="year-badge" id="yearBadgeSimulator">2026</span></div>
+      <h2>Simulate 1,000 brackets</h2>
+      <p>Every matchup is decided by a weighted random draw against the model's win probability — an 80% favorite wins in roughly 800 of 1,000 simulated brackets, not all 1,000. Each round's outcome feeds the next, so upsets can cascade unpredictably, same as a real bracket pool. Only available for the season without tournament results yet.</p>
+    </div>
+    <div id="simulatorUnavailable" style="display:none; text-align:center; padding: 60px 20px; color: var(--muted-dim); font-family:'IBM Plex Mono',monospace; font-size:13px;">
+      Simulation is only available for a season with a seeded bracket but no results yet. Pick that season from the dropdown above.
+    </div>
+    <div id="simulatorContent">
+      <div class="table-controls" style="justify-content:center; gap: 20px;">
+        <span class="filter-label" style="width:auto;">Bracket #</span>
+        <input type="number" id="simulatorBracketNum" class="search-box" style="width:100px; text-align:center;" min="1" max="1000" value="1">
+        <button class="predict-btn" id="simulatorRandomBtn" style="padding:9px 18px; font-size:12px; margin:0;">RANDOM</button>
+        <span class="row-count" id="simulatorChampLabel"></span>
+      </div>
+      <div class="site-toggle" id="simulatorSectionToggle">
+        <button data-section="playin">Play-In</button>
+        <button class="active" data-section="early">Round of 64 / 32 / Sweet 16</button>
+        <button data-section="final">Elite 8 / Final Four / Championship</button>
+      </div>
+      <div id="simulatorRounds" style="margin-top: 24px;"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  Built on NCAA Division I box scores: 124,529 men's games (2003–2026) and 87,187 women's games (2010–2026). Efficiency ratings, strength of schedule, and win probability are model estimates, not guarantees. Men's and women's are modeled completely independently — separate ratings, separate home-court estimates, separate win-probability calibration.<br>
+  *Pre-game win accuracy (73.3% men's / 77.6% women's) uses only ratings computed from games played before that game, with no knowledge of the season's outcome. Season-long ratings shown elsewhere on this site (Rankings, Quadrant, All-Time) are retrospective season summaries, not standalone pre-game predictions, and will read a few points higher since they have the benefit of the full season. Win probability throughout the site comes from an isotonic calibration curve fit on real historical outcomes rather than a fixed statistical assumption. For the women's tournament specifically, 1-4 seeds are treated as playing true home games in Rounds 1-2 (per actual NCAA rules), using each team's own historical home-court performance — the men's tournament remains fully neutral-site throughout, matching its actual format.
+</footer>
+
+
+<script src="https://maphsa44.github.io/Maprankings_Website_Data/data/site-data.js"></script>
+<script>
+
+
+
+
+
+
+
+
+let currentLeague = 'mens';
+let ALL_YEARS = MENS_DATA;
+let YEAR_KEYS = Object.keys(ALL_YEARS.years).sort((a, b) => b - a); // newest first
+let currentYear = YEAR_KEYS[0];
+
+function rowsToObjects(rows, cols) {
+  return rows.map(r => Object.fromEntries(cols.map((c, i) => [c, r[i]])));
+}
+function getYearData(year) {
+  const y = ALL_YEARS.years[year];
+  return {
+    teams: rowsToObjects(y.teams, ALL_YEARS.columns.teams),
+    rankings: rowsToObjects(y.rankings, ALL_YEARS.columns.rankings),
+    streaks: rowsToObjects(y.streaks, ALL_YEARS.columns.streaks),
+    tourneyField: y.tourney_field || [],
+    tourneyAchievement: rowsToObjects(y.tourney || [], ALL_YEARS.columns.tourney),
+  };
+}
+let DATA = getYearData(currentYear);
+
+const D1_AVG_EFF = 105.0;
+const LEAGUE_HCA = 3.2; // fallback when a team has no team-specific HCA estimate yet
+
+
+/* ---------------- League selector ---------------- */
+const leagueSelect = document.getElementById('leagueSelect');
+leagueSelect.querySelectorAll('button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (btn.dataset.league === currentLeague) return;
+    leagueSelect.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    switchLeague(btn.dataset.league);
+  });
+});
+
+/* ---------------- Year selector ---------------- */
+const yearSelect = document.getElementById('yearSelect');
+yearSelect.innerHTML = YEAR_KEYS.map(y => `<option value="${y}">${y}</option>`).join('');
+yearSelect.value = currentYear;
+yearSelect.addEventListener('change', () => {
+  currentYear = yearSelect.value;
+  DATA = getYearData(currentYear);
+  ['yearBadgeRankings', 'yearBadgeMatchup', 'yearBadgeQuadrant', 'yearBadgeBracket', 'yearBadgeSimulator'].forEach(id => {
+    document.getElementById(id).textContent = currentYear;
+  });
+  refreshConfDropdowns();
+  refreshRankingsEnrichment();
+  rankingsTable.setData(DATA.rankings);
+  refreshMatchupData();
+  updateQuadrantChart();
+  document.getElementById('scoreboard').classList.remove('show');
+  renderBracketTab();
+  refreshSimulatorTab();
+});
+['yearBadgeRankings', 'yearBadgeMatchup', 'yearBadgeQuadrant', 'yearBadgeBracket', 'yearBadgeSimulator'].forEach(id => {
+  document.getElementById(id).textContent = currentYear;
+});
+
+/* ---------------- Tabs ---------------- */
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('main section').forEach(s => s.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'today') {
+      const frame = document.querySelector('.today-frame.active');
+      if (frame) setTimeout(() => fitTodayFrame(frame), 0);
+    }
+  });
+});
+
+/* ---------------- Today's matchups ---------------- */
+function fitTodayFrame(frame) {
+  try {
+    const doc = frame.contentDocument;
+    if (!doc) return;
+    const bodyHeight = doc.body ? doc.body.scrollHeight : 0;
+    const height = Math.max(bodyHeight, doc.documentElement.scrollHeight);
+    if (height > 0) frame.style.height = Math.max(420, height) + 'px';
+  } catch (e) {
+  }
+}
+
+function syncTodayMatchups(league) {
+  const men = document.getElementById('todayMen');
+  const women = document.getElementById('todayWomen');
+  if (!men || !women) return;
+  men.classList.toggle('active', league === 'mens');
+  women.classList.toggle('active', league === 'womens');
+  fitTodayFrame(league === 'mens' ? men : women);
+}
+
+window.addEventListener('message', (event) => {
+  const data = event.data;
+  if (!data || data.type !== 'today-matchups-height') return;
+  document.querySelectorAll('.today-frame').forEach(frame => {
+    if (frame.contentWindow === event.source && Number(data.height) > 0) {
+      frame.style.height = Math.max(420, Number(data.height)) + 'px';
+    }
+  });
+});
+
+document.querySelectorAll('.today-frame').forEach(frame => {
+  frame.addEventListener('load', () => fitTodayFrame(frame));
+});
+
+/* ---------------- Generic sortable/searchable table ---------------- */
+function wireTable({ tableId, bodyId, searchId, countId, initialData, renderRow, defaultKey, defaultDir, confSelectId, getConfLookup }) {
+  const tbody = document.getElementById(bodyId);
+  const searchBox = document.getElementById(searchId);
+  const countEl = document.getElementById(countId);
+  const table = document.getElementById(tableId);
+  const confSelect = confSelectId ? document.getElementById(confSelectId) : null;
+  let sortKey = defaultKey, sortDir = defaultDir;
+  let data = initialData;
+
+  function render() {
+    const q = (searchBox.value || '').toLowerCase().trim();
+    let rows = data.filter(r => r.team.toLowerCase().includes(q));
+    if (confSelect && confSelect.value && getConfLookup) {
+      const lookup = getConfLookup();
+      rows = rows.filter(r => lookup[r.team] === confSelect.value);
+    }
+    rows.sort((a, b) => {
+      let va = a[sortKey], vb = b[sortKey];
+      if (typeof va === 'string') { va = va.toLowerCase(); vb = vb.toLowerCase(); }
+      if (va < vb) return sortDir === 'asc' ? -1 : 1;
+      if (va > vb) return sortDir === 'asc' ? 1 : -1;
+      return 0;
+    });
+    countEl.textContent = rows.length + ' teams';
+    tbody.innerHTML = rows.map(renderRow).join('');
+    table.querySelectorAll('th').forEach(th => {
+      th.classList.toggle('sorted', th.dataset.key === sortKey);
+      th.querySelector('.arrow')?.remove();
+      if (th.dataset.key === sortKey) {
+        th.insertAdjacentHTML('beforeend', `<span class="arrow">${sortDir === 'asc' ? '↑' : '↓'}</span>`);
+      }
+    });
+  }
+
+  table.querySelectorAll('th').forEach(th => {
+    th.addEventListener('click', () => {
+      const key = th.dataset.key;
+      if (sortKey === key) { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; }
+      else { sortKey = key; sortDir = th.dataset.type === 'str' ? 'asc' : 'desc'; }
+      render();
+    });
+  });
+  searchBox.addEventListener('input', render);
+  if (confSelect) confSelect.addEventListener('change', render);
+  render();
+
+  return { setData(newData) { data = newData; render(); }, refresh: render };
+}
+
+/* ---------------- Conference filtering ---------------- */
+function confDisplayName(code) {
+  return CONFERENCE_NAMES[code] || code;
+}
+
+let CURRENT_CONF_LOOKUP = {};
+let LATEST_CONF_LOOKUP = {};
+
+function rebuildConfLookups() {
+  CURRENT_CONF_LOOKUP = {};
+  DATA.teams.forEach(t => { if (t.conf) CURRENT_CONF_LOOKUP[t.team] = t.conf; });
+
+  const latestYear = YEAR_KEYS[0];
+  const latestTeams = rowsToObjects(ALL_YEARS.years[latestYear].teams, ALL_YEARS.columns.teams);
+  LATEST_CONF_LOOKUP = {};
+  latestTeams.forEach(t => { if (t.conf) LATEST_CONF_LOOKUP[t.team] = t.conf; });
+}
+
+function populateConfDropdown(selectId, lookup) {
+  const select = document.getElementById(selectId);
+  if (!select) return;
+  const current = select.value;
+  const confs = [...new Set(Object.values(lookup))].filter(Boolean)
+    .sort((a, b) => confDisplayName(a).localeCompare(confDisplayName(b)));
+  select.innerHTML = '<option value="">All Conferences</option>' +
+    confs.map(c => `<option value="${c}">${confDisplayName(c)}</option>`).join('');
+  if (confs.includes(current)) select.value = current;
+}
+
+function refreshConfDropdowns() {
+  rebuildConfLookups();
+  populateConfDropdown('rankingsConfFilter', CURRENT_CONF_LOOKUP);
+  populateConfDropdown('quadrantConfFilter', CURRENT_CONF_LOOKUP);
+  populateConfDropdown('alltimeConfFilter', LATEST_CONF_LOOKUP);
+}
+
+/* ---------------- AdjO/AdjD ranks + tournament result (for Rankings tab) ---------------- */
+let ADJ_RANK_LOOKUP = {};
+function rebuildAdjRankLookup() {
+  ADJ_RANK_LOOKUP = {};
+  const byO = [...DATA.teams].sort((a, b) => b.adj_o - a.adj_o);
+  byO.forEach((t, i) => { ADJ_RANK_LOOKUP[t.team] = { adj_o: t.adj_o, adj_d: t.adj_d, o_rank: i + 1 }; });
+  const byD = [...DATA.teams].sort((a, b) => a.adj_d - b.adj_d);
+  byD.forEach((t, i) => { if (ADJ_RANK_LOOKUP[t.team]) ADJ_RANK_LOOKUP[t.team].d_rank = i + 1; });
+}
+
+const TOURNEY_ROUND_IDX = {
+  'First Four': 0, 'Round of 64': 1, 'Round of 32': 2, 'Sweet 16': 3,
+  'Elite 8': 4, 'Final Four': 5, 'Championship': 6,
+};
+let TOURNEY_RESULT_LOOKUP = {};
+function rebuildTourneyResultLookup() {
+  TOURNEY_RESULT_LOOKUP = {};
+  const bd = getBracketDataFor(currentLeague, currentYear);
+  if (!bd || !bd.has_results) return; // only label actual completed tournaments, not projections
+  bd.games.forEach(g => {
+    [g.team1, g.team2].forEach(team => {
+      const idx = TOURNEY_ROUND_IDX[g.round];
+      if (idx == null) return;
+      const won = g.winner === team;
+      const existing = TOURNEY_RESULT_LOOKUP[team];
+      if (!existing || idx > existing.idx) TOURNEY_RESULT_LOOKUP[team] = { round: g.round, won, idx };
+    });
+  });
+}
+function tourneyResultLabel(team) {
+  const entry = TOURNEY_RESULT_LOOKUP[team];
+  if (!entry) return '';
+  const { round, won } = entry;
+  if (round === 'Championship') return won ? 'Champion' : 'Runner-up';
+  if (round === 'Final Four') return 'Final Four';
+  if (round === 'Elite 8') return 'Elite 8';
+  if (round === 'Sweet 16') return 'Sweet 16';
+  if (round === 'Round of 32') return 'Round 32';
+  if (round === 'Round of 64') return 'Round 64';
+  if (round === 'First Four') return 'Play-in';
+  return '';
+}
+function tourneyBadgeClass(label) {
+  if (label === 'Champion') return 'champ';
+  if (label === 'Runner-up') return 'runnerup';
+  return 'other';
+}
+function enrichRankingsRows() {
+  DATA.rankings.forEach(r => {
+    const adjInfo = ADJ_RANK_LOOKUP[r.team];
+    if (adjInfo) {
+      r.adj_o = adjInfo.adj_o; r.adj_d = adjInfo.adj_d;
+      r.o_rank = adjInfo.o_rank; r.d_rank = adjInfo.d_rank;
+    }
+    r.tourney_result = tourneyResultLabel(r.team);
+  });
+}
+function refreshRankingsEnrichment() {
+  rebuildAdjRankLookup();
+  rebuildTourneyResultLookup();
+  enrichRankingsRows();
+}
+
+/* ---------------- Rankings tab ---------------- */
+refreshRankingsEnrichment();
+const rankingsTable = wireTable({
+  tableId: 'rankingsTable', bodyId: 'rankingsBody', searchId: 'rankingsSearch', countId: 'rankingsCount',
+  initialData: DATA.rankings, defaultKey: 'rank', defaultDir: 'asc',
+  confSelectId: 'rankingsConfFilter', getConfLookup: () => CURRENT_CONF_LOOKUP,
+  renderRow: r => `<tr>
+    <td class="mono"><span class="rank-badge">${r.rank}</span></td>
+    <td class="team-name">${r.team}${r.tourney_result ? `<span class="tourney-badge ${tourneyBadgeClass(r.tourney_result)}">${r.tourney_result}</span>` : ''}</td>
+    <td class="mono">${r.record}</td>
+    <td class="mono"><div class="pct-bar-wrap"><div class="pct-bar-track"><div class="pct-bar-fill" style="width:${(r.win_pct*100).toFixed(0)}%"></div></div>${(r.win_pct*100).toFixed(1)}%</div></td>
+    <td class="mono ${r.avg_margin >= 0 ? 'margin-pos' : 'margin-neg'}">${r.avg_margin > 0 ? '+' : ''}${r.avg_margin.toFixed(1)}</td>
+    <td class="mono">${r.adj_o != null ? r.adj_o.toFixed(1) : '–'}${r.o_rank ? `<span class="stat-rank">#${r.o_rank}</span>` : ''}</td>
+    <td class="mono">${r.adj_d != null ? r.adj_d.toFixed(1) : '–'}${r.d_rank ? `<span class="stat-rank">#${r.d_rank}</span>` : ''}</td>
+  </tr>`
+});
+
+/* ---------------- Matchup tab ---------------- */
+let teamMap = {};
+let teamNames = [];
+function refreshMatchupData() {
+  teamMap = {};
+  DATA.teams.forEach(t => teamMap[t.team] = t);
+  teamNames = DATA.teams.map(t => t.team).sort();
+  ['teamAInput', 'teamBInput'].forEach(id => {
+    const input = document.getElementById(id);
+    if (input.value && !teamMap[input.value]) input.value = '';
+  });
+  document.getElementById('teamAStats').innerHTML = '';
+  document.getElementById('teamBStats').innerHTML = '';
+}
+refreshMatchupData();
+
+function wireAutocomplete(inputId, listId, statsId) {
+  const input = document.getElementById(inputId);
+  const list = document.getElementById(listId);
+  const statsEl = document.getElementById(statsId);
+
+  function showStats(name) {
+    const t = teamMap[name];
+    if (!t) { statsEl.innerHTML = ''; return; }
+    statsEl.innerHTML = `<span>AdjO <b>${t.adj_o.toFixed(1)}</b></span><span>AdjD <b>${t.adj_d.toFixed(1)}</b></span><span>Tempo <b>${t.adj_t.toFixed(1)}</b></span><span>SOS <b>${t.sos_net > 0 ? '+' : ''}${t.sos_net.toFixed(1)}</b></span><span>HCA <b>+${(t.hca ?? LEAGUE_HCA).toFixed(1)}</b></span>`;
+  }
+
+  input.addEventListener('input', () => {
+    const q = input.value.toLowerCase().trim();
+    if (!q) { list.classList.remove('open'); statsEl.innerHTML=''; return; }
+    const matches = teamNames.filter(n => n.toLowerCase().includes(q)).slice(0, 8);
+    list.innerHTML = matches.map(n => `<div>${n}</div>`).join('');
+    list.classList.toggle('open', matches.length > 0);
+    list.querySelectorAll('div').forEach(div => {
+      div.addEventListener('click', () => {
+        input.value = div.textContent;
+        list.classList.remove('open');
+        showStats(div.textContent);
+      });
+    });
+  });
+  input.addEventListener('blur', () => setTimeout(() => list.classList.remove('open'), 150));
+  input.addEventListener('focus', () => { if (teamMap[input.value]) showStats(input.value); });
+}
+wireAutocomplete('teamAInput', 'teamAList', 'teamAStats');
+wireAutocomplete('teamBInput', 'teamBList', 'teamBStats');
+
+let siteMode = 'home'; // 'home' = Team A hosts, 'away' = Team B hosts, 'neutral'
+document.querySelectorAll('#siteToggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#siteToggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    siteMode = btn.dataset.site;
+  });
+});
+
+function calibratedWinProb(margin, league) {
+  // Linear interpolation against the isotonic calibration curve fit on real
+  // historical outcomes (regular season + prior tournaments), separate per
+  // league. Replaces the old fixed-width Normal-CDF approximation.
+  const curve = CALIBRATION_CURVES[league];
+  const xs = curve.x, ys = curve.y;
+  if (margin <= xs[0]) return ys[0];
+  if (margin >= xs[xs.length - 1]) return ys[ys.length - 1];
+  let lo = 0, hi = xs.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (xs[mid] <= margin) lo = mid; else hi = mid;
+  }
+  const t = (margin - xs[lo]) / (xs[hi] - xs[lo]);
+  return ys[lo] + t * (ys[hi] - ys[lo]);
+}
+
+function predict(nameA, nameB, site) {
+  const a = teamMap[nameA], b = teamMap[nameB];
+  if (!a || !b) return null;
+
+  // site: 'home' => A hosts, 'away' => B hosts, 'neutral' => no hca
+  let hcaA = 0, hcaB = 0;
+  if (site === 'home') hcaA = a.hca ?? LEAGUE_HCA;
+  if (site === 'away') hcaB = b.hca ?? LEAGUE_HCA;
+
+  const poss = (a.adj_t + b.adj_t) / 2;
+  const expEffA = a.adj_o * b.adj_d / D1_AVG_EFF;
+  const expEffB = b.adj_o * a.adj_d / D1_AVG_EFF;
+  const netHcaA = hcaA - hcaB; // positive if A hosts
+  const finalScoreA = expEffA * poss / 100 + netHcaA / 2;
+  const finalScoreB = expEffB * poss / 100 - netHcaA / 2;
+
+  const margin = finalScoreA - finalScoreB;
+  const probA = calibratedWinProb(margin, currentLeague);
+
+  return { scoreA: finalScoreA, scoreB: finalScoreB, margin, probA, probB: 1 - probA };
+}
+
+document.getElementById('predictBtn').addEventListener('click', () => {
+  const nameA = document.getElementById('teamAInput').value.trim();
+  const nameB = document.getElementById('teamBInput').value.trim();
+  const board = document.getElementById('scoreboard');
+
+  const result = predict(nameA, nameB, siteMode);
+  if (!result) {
+    alert('Pick two valid teams from the suggestions list first.');
+    return;
+  }
+
+  const { scoreA, scoreB, margin, probA, probB } = result;
+  const aWins = scoreA >= scoreB;
+
+  document.getElementById('nameA').textContent = nameA;
+  document.getElementById('nameB').textContent = nameB;
+  document.getElementById('scoreA').textContent = Math.round(scoreA);
+  document.getElementById('scoreB').textContent = Math.round(scoreB);
+  document.getElementById('blockA').classList.toggle('winner', aWins);
+  document.getElementById('blockB').classList.toggle('winner', !aWins);
+
+  const hostTeam = teamMap[siteMode === 'home' ? nameA : nameB];
+  const hcaUsed = hostTeam ? (hostTeam.hca ?? 3.2) : null;
+  const siteText = siteMode === 'home' ? `${nameA} hosts (+${hcaUsed.toFixed(1)} HCA)`
+                  : siteMode === 'away' ? `${nameB} hosts (+${hcaUsed.toFixed(1)} HCA)`
+                  : 'Neutral court';
+  document.getElementById('siteNote').textContent = siteText.toUpperCase();
+
+  document.getElementById('probLabelA').textContent = `${nameA} ${(probA*100).toFixed(0)}%`;
+  document.getElementById('probLabelB').textContent = `${nameB} ${(probB*100).toFixed(0)}%`;
+  document.getElementById('probFillA').style.width = (probA*100).toFixed(1) + '%';
+  document.getElementById('probFillB').style.width = (probB*100).toFixed(1) + '%';
+
+  const favTeam = margin >= 0 ? nameA : nameB;
+  document.getElementById('marginReadout').innerHTML = `Projected margin: <b>${favTeam} by ${Math.abs(margin).toFixed(1)}</b> &nbsp;·&nbsp; Projected total: <b>${(scoreA+scoreB).toFixed(1)}</b>`;
+
+  board.classList.add('show');
+});
+
+/* ---------------- Quadrant tab ---------------- */
+function abbreviateTeam(name) {
+  const words = name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean);
+  if (words.length === 1) return words[0].slice(0, 4).toUpperCase();
+  return words.slice(0, 4).map(w => w[0]).join('').toUpperCase();
+}
+function hashHue(name) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) { hash = (hash * 31 + name.charCodeAt(i)) >>> 0; }
+  return hash % 360;
+}
+function teamColor(name, alpha) {
+  return `hsla(${hashHue(name)}, 62%, 52%, ${alpha})`;
+}
+
+let quadrantChart = null;
+let quadrantScope = 'tourney';
+let quadrantSearchTerm = '';
+
+const monogramPlugin = {
+  id: 'monogramPlugin',
+  afterDatasetsDraw(chart) {
+    if (chart.canvas.id !== 'quadrantChart') return;
+    const dsIndex = chart.data.datasets.length > 1 ? 1 : 0;
+    const meta = chart.getDatasetMeta(dsIndex);
+    const ds = chart.data.datasets[dsIndex];
+    const abbrevs = ds._abbrevs || [];
+    const dimmed = ds._dimmed || [];
+    const ctx = chart.ctx;
+    ctx.save();
+    ctx.font = "700 10px 'IBM Plex Mono', monospace";
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    meta.data.forEach((point, i) => {
+      const { x, y } = point.getProps(['x', 'y'], true);
+      ctx.globalAlpha = dimmed[i] ? 0.35 : 1;
+      ctx.fillStyle = '#0E1013';
+      ctx.fillText(abbrevs[i] || '', x, y + 0.5);
+    });
+    ctx.restore();
+  }
+};
+Chart.register(monogramPlugin);
+
+const quadrantAvgPlugin = {
+  id: 'quadrantAvgPlugin',
+  afterDraw(chart) {
+    if (chart.canvas.id !== 'quadrantChart' || chart.$avgX == null) return;
+    const { ctx, chartArea, scales } = chart;
+    const xPix = scales.x.getPixelForValue(chart.$avgX);
+    const yPix = scales.y.getPixelForValue(chart.$avgY);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.setLineDash([5, 5]);
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(xPix, chartArea.top); ctx.lineTo(xPix, chartArea.bottom); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(chartArea.left, yPix); ctx.lineTo(chartArea.right, yPix); ctx.stroke();
+    ctx.restore();
+  }
+};
+Chart.register(quadrantAvgPlugin);
+
+function getBracketDataFor(league, year) {
+  const src = league === 'mens' ? BRACKET_DATA_MENS : BRACKET_DATA_WOMENS;
+  return src[year];
+}
+
+function tourneyTierMap() {
+  const map = new Map();
+  DATA.tourneyAchievement.forEach(r => {
+    let tier = null;
+    if (r.won_championship) tier = 'champion';
+    else if (r.tourney_wins === 5) tier = 'runnerup';
+    else if (r.made_final_four) tier = 'finalfour';
+    if (tier) map.set(r.team, tier);
+  });
+  return map;
+}
+const TIER_COLORS = { champion: '#FFD700', runnerup: '#C0C0C0', finalfour: '#CD7F32' };
+const TIER_WIDTHS = { champion: 3.5, runnerup: 3, finalfour: 2.5 };
+
+function buildQuadrantDataset() {
+  const allTeams = DATA.teams;
+  const avgO = allTeams.reduce((s, t) => s + t.adj_o, 0) / allTeams.length;
+  const avgD = allTeams.reduce((s, t) => s + t.adj_d, 0) / allTeams.length;
+
+  let teams = allTeams;
+  const note = document.getElementById('quadrantFallbackNote');
+  if (quadrantScope === 'tourney') {
+    const field = new Set(DATA.tourneyField);
+    if (field.size > 0) {
+      teams = allTeams.filter(t => field.has(t.team));
+      note.style.display = 'none';
+    } else {
+      // no tournament data for this season (not yet played, or cancelled) --
+      // fall back to a top-60 cutoff so the chart isn't empty
+      teams = [...allTeams].sort((a, b) => (b.adj_o - b.adj_d) - (a.adj_o - a.adj_d)).slice(0, 50);
+      note.textContent = `No tournament field available for ${currentYear} yet — showing top 50 by efficiency instead.`;
+      note.style.display = 'block';
+    }
+  } else {
+    note.style.display = 'none';
+  }
+
+  const confVal = document.getElementById('quadrantConfFilter').value;
+  if (confVal) {
+    teams = teams.filter(t => t.conf === confVal);
+  }
+
+  const q = quadrantSearchTerm.toLowerCase().trim();
+  const isMatch = t => !!q && t.team.toLowerCase().includes(q);
+
+  const bd = getBracketDataFor(currentLeague, currentYear);
+  const hasResults = !!(bd && bd.has_results);
+  const tierMap = hasResults ? tourneyTierMap() : new Map();
+
+  return {
+    teams,
+    hasResults,
+    // x = defensive efficiency (axis reversed so right = lower AdjD = better defense)
+    // y = offensive efficiency (higher AdjO = better offense = higher on chart)
+    points: teams.map(t => ({ x: t.adj_d, y: t.adj_o })),
+    abbrevs: teams.map(t => abbreviateTeam(t.team)),
+    dimmed: teams.map(t => q && !isMatch(t)),
+    bg: teams.map(t => teamColor(t.team, (q && !isMatch(t)) ? 0.22 : 0.92)),
+    border: teams.map(t => {
+      if (isMatch(t)) return '#E84E58';
+      const tier = tierMap.get(t.team);
+      return tier ? TIER_COLORS[tier] : 'rgba(0,0,0,0.25)';
+    }),
+    radius: teams.map(t => isMatch(t) ? 17 : (tierMap.has(t.team) ? 15 : 13)),
+    borderWidth: teams.map(t => {
+      if (isMatch(t)) return 2.5;
+      const tier = tierMap.get(t.team);
+      return tier ? TIER_WIDTHS[tier] : 1;
+    }),
+    avgX: avgD, avgY: avgO,
+  };
+}
+
+function updateQuadrantChart() {
+  const built = buildQuadrantDataset();
+  const canvas = document.getElementById('quadrantChart');
+
+  let overlayPoints = [];
+  const legendNote = document.getElementById('quadrantLegendNote');
+  if (!built.hasResults) {
+    const champs = CHAMPION_POSITIONS[currentLeague] || [];
+    overlayPoints = champs.map(c => ({ x: built.avgX + c.def_rel, y: built.avgY + c.off_rel, season: c.season, team: c.team }));
+    legendNote.innerHTML = `<span style="color:#FFD700;">●</span> Where past champions have historically fallen, mapped onto this season's scale (${overlayPoints.length} champions)`;
+    legendNote.style.display = 'block';
+  } else {
+    legendNote.innerHTML = `<span style="color:#FFD700;">●</span> Champion &nbsp; <span style="color:#C0C0C0;">●</span> Runner-up &nbsp; <span style="color:#CD7F32;">●</span> Other Final Four`;
+    legendNote.style.display = 'block';
+  }
+
+  if (!quadrantChart) {
+    quadrantChart = new Chart(canvas, {
+      type: 'scatter',
+      data: {
+        datasets: [
+          {
+            label: 'champions',
+            data: overlayPoints,
+            pointBackgroundColor: 'rgba(255,215,0,0.35)',
+            pointBorderColor: 'rgba(255,215,0,0.6)',
+            pointBorderWidth: 1,
+            pointRadius: overlayPoints.length ? 6 : 0,
+            pointHoverRadius: 8,
+            order: 2,
+            _isChampionOverlay: true,
+          },
+          {
+            data: built.points,
+            pointBackgroundColor: built.bg,
+            pointBorderColor: built.border,
+            pointBorderWidth: built.borderWidth,
+            pointRadius: built.radius,
+            pointHoverRadius: built.radius.map(r => r + 3),
+            _abbrevs: built.abbrevs,
+            _dimmed: built.dimmed,
+            _teams: built.teams,
+            order: 1,
+          }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                if (ctx.dataset._isChampionOverlay) {
+                  const p = ctx.raw;
+                  return `${p.season} champion: ${p.team}`;
+                }
+                const t = ctx.dataset._teams[ctx.dataIndex];
+                return [`${t.team}`, `AdjO ${t.adj_o.toFixed(1)}  ·  AdjD ${t.adj_d.toFixed(1)}  ·  ${t.games_played} games`];
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            reverse: true,
+            title: { display: true, text: 'Defensive Efficiency (AdjD, lower is better) →', color: 'rgba(255,255,255,0.58)', font: { family: 'IBM Plex Mono', size: 11 } },
+            ticks: { color: 'rgba(255,255,255,0.58)', font: { family: 'IBM Plex Mono', size: 10 } },
+            grid: { color: 'rgba(255,255,255,0.12)' }
+          },
+          y: {
+            title: { display: true, text: '↑ Offensive Efficiency (AdjO)', color: 'rgba(255,255,255,0.58)', font: { family: 'IBM Plex Mono', size: 11 } },
+            ticks: { color: 'rgba(255,255,255,0.58)', font: { family: 'IBM Plex Mono', size: 10 } },
+            grid: { color: 'rgba(255,255,255,0.12)' }
+          }
+        }
+      }
+    });
+  } else {
+    const overlayDs = quadrantChart.data.datasets[0];
+    overlayDs.data = overlayPoints;
+    overlayDs.pointRadius = overlayPoints.length ? 6 : 0;
+
+    const ds = quadrantChart.data.datasets[1];
+    ds.data = built.points;
+    ds.pointBackgroundColor = built.bg;
+    ds.pointBorderColor = built.border;
+    ds.pointBorderWidth = built.borderWidth;
+    ds.pointRadius = built.radius;
+    ds.pointHoverRadius = built.radius.map(r => r + 3);
+    ds._abbrevs = built.abbrevs;
+    ds._dimmed = built.dimmed;
+    ds._teams = built.teams;
+  }
+  quadrantChart.$avgX = built.avgX;
+  quadrantChart.$avgY = built.avgY;
+  quadrantChart.update();
+}
+
+document.querySelectorAll('#quadrantToggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#quadrantToggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    quadrantScope = btn.dataset.scope;
+    updateQuadrantChart();
+  });
+});
+document.getElementById('quadrantSearch').addEventListener('input', (e) => {
+  quadrantSearchTerm = e.target.value;
+  updateQuadrantChart();
+});
+document.getElementById('quadrantConfFilter').addEventListener('change', () => updateQuadrantChart());
+
+updateQuadrantChart();
+
+/* ---------------- Shared team-year index (used by All-time + Trajectory) ---------------- */
+let YEARS_ASC = [...YEAR_KEYS].sort((a, b) => a - b); // chronological, oldest first
+let TEAM_YEAR_INDEX = {}; // team -> { year -> {rank, win_pct, avg_margin} }
+let ALL_TEAM_NAMES = [];
+let TEAM_YEAR_TOURNEY = {}; // team -> { year -> {wins, points, final_four, championship} }
+
+function rebuildSharedIndices() {
+  YEARS_ASC = [...YEAR_KEYS].sort((a, b) => a - b);
+
+  TEAM_YEAR_INDEX = {};
+  const cols = ALL_YEARS.columns.rankings;
+  YEAR_KEYS.forEach(year => {
+    ALL_YEARS.years[year].rankings.forEach(row => {
+      const obj = Object.fromEntries(cols.map((c, i) => [c, row[i]]));
+      (TEAM_YEAR_INDEX[obj.team] = TEAM_YEAR_INDEX[obj.team] || {})[year] = {
+        rank: obj.rank, win_pct: obj.win_pct, avg_margin: obj.avg_margin
+      };
+    });
+  });
+  ALL_TEAM_NAMES = Object.keys(TEAM_YEAR_INDEX).sort();
+
+  TEAM_YEAR_TOURNEY = {};
+  const tcols = ALL_YEARS.columns.tourney;
+  YEAR_KEYS.forEach(year => {
+    (ALL_YEARS.years[year].tourney || []).forEach(row => {
+      const obj = Object.fromEntries(tcols.map((c, i) => [c, row[i]]));
+      (TEAM_YEAR_TOURNEY[obj.team] = TEAM_YEAR_TOURNEY[obj.team] || {})[year] = {
+        wins: obj.tourney_wins, points: obj.tourney_points,
+        final_four: !!obj.made_final_four, championship: !!obj.won_championship
+      };
+    });
+  });
+}
+rebuildSharedIndices();
+
+/* ---------------- All-time tab ---------------- */
+function windowYearList(window) {
+  if (window === 'all') return YEAR_KEYS; // already newest-first
+  return YEAR_KEYS.slice(0, parseInt(window, 10));
+}
+function minSeasonsForTier(windowLen, tier) {
+  if (tier === 'any') return 1;
+  if (tier === 'half') return Math.max(1, Math.ceil(windowLen * 0.5));
+  return Math.max(1, Math.ceil(windowLen * 0.8)); // 'most'
+}
+
+function buildAllTimeStats(years, minSeasons, mode) {
+  const yearSet = new Set(years);
+  const out = [];
+  Object.entries(TEAM_YEAR_INDEX).forEach(([team, byYear]) => {
+    const seasons = Object.entries(byYear)
+      .filter(([year]) => yearSet.has(year))
+      .map(([year, v]) => ({ year, ...v }));
+    if (seasons.length < minSeasons) return;
+    const n = seasons.length;
+    const avg_rank = seasons.reduce((s, x) => s + x.rank, 0) / n;
+    const avg_win_pct = seasons.reduce((s, x) => s + x.win_pct, 0) / n;
+    const avg_margin = seasons.reduce((s, x) => s + x.avg_margin, 0) / n;
+    const best = seasons.reduce((b, x) => (x.rank < b.rank ? x : b));
+    const top25_seasons = seasons.filter(x => x.rank <= 25).length;
+
+    const tourneyByYear = TEAM_YEAR_TOURNEY[team] || {};
+    let championships = 0, final_fours = 0, tourney_points = 0;
+    years.forEach(y => {
+      const t = tourneyByYear[y];
+      if (!t) return;
+      championships += t.championship ? 1 : 0;
+      final_fours += t.final_four ? 1 : 0;
+      tourney_points += t.points;
+    });
+
+    out.push({
+      team, seasons: n, avg_rank, avg_win_pct, avg_margin, best_rank: best.rank, best_year: best.year,
+      top25_seasons, championships, final_fours, tourney_points, tourney_points_per_season: tourney_points / n
+    });
+  });
+
+  if (mode === 'blended') {
+    const maxTPS = Math.max(...out.map(r => r.tourney_points_per_season), 0.001);
+    out.forEach(r => { r.blended_score = r.avg_win_pct * 0.6 + (r.tourney_points_per_season / maxTPS) * 0.4; });
+    out.sort((a, b) => b.blended_score - a.blended_score);
+  } else {
+    out.sort((a, b) => b.avg_win_pct - a.avg_win_pct);
+  }
+  out.forEach((r, i) => { r.all_time_rank = i + 1; });
+  return out;
+}
+
+let alltimeWindow = 'all';
+let alltimeTier = 'half';
+let alltimeMode = 'regular';
+let alltimeYears = windowYearList(alltimeWindow);
+let alltimeData = buildAllTimeStats(alltimeYears, minSeasonsForTier(alltimeYears.length, alltimeTier), alltimeMode);
+
+const alltimeTable = wireTable({
+  tableId: 'alltimeTable', bodyId: 'alltimeBody', searchId: 'alltimeSearch', countId: 'alltimeCount',
+  initialData: alltimeData, defaultKey: 'all_time_rank', defaultDir: 'asc',
+  confSelectId: 'alltimeConfFilter', getConfLookup: () => LATEST_CONF_LOOKUP,
+  renderRow: r => `<tr>
+    <td class="mono"><span class="rank-badge">${r.all_time_rank}</span></td>
+    <td class="team-name">${r.team}</td>
+    <td class="mono">${r.seasons}</td>
+    <td class="mono"><div class="pct-bar-wrap"><div class="pct-bar-track"><div class="pct-bar-fill" style="width:${(r.avg_win_pct*100).toFixed(0)}%"></div></div>${(r.avg_win_pct*100).toFixed(1)}%</div></td>
+    <td class="mono ${r.avg_margin >= 0 ? 'margin-pos' : 'margin-neg'}">${r.avg_margin > 0 ? '+' : ''}${r.avg_margin.toFixed(1)}</td>
+    <td class="mono ${r.championships > 0 ? 'margin-pos' : ''}">${r.championships || ''}</td>
+    <td class="mono">${r.final_fours || ''}</td>
+    <td class="mono">${r.tourney_points}</td>
+    <td class="mono">#${r.best_rank} (${r.best_year})</td>
+  </tr>`
+});
+
+function refreshAlltimeWindowLabel() {
+  const label = document.getElementById('alltimeWindowLabel');
+  if (alltimeWindow === 'all') {
+    label.textContent = `${YEARS_ASC[0]}–${YEARS_ASC[YEARS_ASC.length - 1]}`;
+  } else {
+    const yrs = [...alltimeYears].sort((a, b) => a - b);
+    label.textContent = `${yrs[0]}–${yrs[yrs.length - 1]} (last ${alltimeWindow})`;
+  }
+}
+refreshAlltimeWindowLabel();
+
+function recomputeAlltime() {
+  alltimeYears = windowYearList(alltimeWindow);
+  const minSeasons = minSeasonsForTier(alltimeYears.length, alltimeTier);
+  alltimeData = buildAllTimeStats(alltimeYears, minSeasons, alltimeMode);
+  alltimeTable.setData(alltimeData);
+  refreshAlltimeWindowLabel();
+}
+
+document.querySelectorAll('#alltimeWindowToggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#alltimeWindowToggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    alltimeWindow = btn.dataset.window;
+    recomputeAlltime();
+  });
+});
+document.querySelectorAll('#alltimeMinToggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#alltimeMinToggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    alltimeTier = btn.dataset.tier;
+    recomputeAlltime();
+  });
+});
+document.querySelectorAll('#alltimeModeToggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#alltimeModeToggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    alltimeMode = btn.dataset.mode;
+    recomputeAlltime();
+  });
+});
+
+/* ---------------- Trajectory tab ---------------- */
+function trajectorySeriesFor(team) {
+  const byYear = TEAM_YEAR_INDEX[team] || {};
+  return YEARS_ASC.map(y => (byYear[y] ? byYear[y].rank : null));
+}
+
+let trajectoryChart = null;
+function renderTrajectoryTopN() {
+  const top25 = buildAllTimeStats(YEAR_KEYS, 10).slice(0, 25);
+  const datasets = top25.map((r, i) => ({
+    label: r.team,
+    data: trajectorySeriesFor(r.team),
+    borderColor: teamColor(r.team, 0.85),
+    backgroundColor: teamColor(r.team, 0.85),
+    borderWidth: 2,
+    pointRadius: 2,
+    pointHoverRadius: 5,
+    spanGaps: false,
+    tension: 0.15,
+  }));
+  drawTrajectoryChart(datasets, true);
+}
+
+function renderTrajectorySingleTeam(team) {
+  const dataset = {
+    label: team,
+    data: trajectorySeriesFor(team),
+    borderColor: '#E84E58',
+    backgroundColor: '#E84E58',
+    borderWidth: 3,
+    pointRadius: 4,
+    pointHoverRadius: 7,
+    spanGaps: false,
+    tension: 0.15,
+  };
+  drawTrajectoryChart([dataset], false);
+}
+
+function drawTrajectoryChart(datasets, showLegend) {
+  const canvas = document.getElementById('trajectoryChart');
+  if (trajectoryChart) trajectoryChart.destroy();
+  trajectoryChart = new Chart(canvas, {
+    type: 'line',
+    data: { labels: YEARS_ASC, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'nearest', intersect: false },
+      plugins: {
+        legend: {
+          display: showLegend,
+          position: 'bottom',
+          labels: { color: '#FFFFFF', font: { family: 'Inter', size: 10.5 }, boxWidth: 10, boxHeight: 10, padding: 8 }
+        },
+        tooltip: {
+          callbacks: {
+            label: c => `${c.dataset.label}: rank #${c.parsed.y}`
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: 'rgba(255,255,255,0.58)', font: { family: 'IBM Plex Mono', size: 10 } }, grid: { color: 'rgba(255,255,255,0.12)' } },
+        y: {
+          reverse: true,
+          title: { display: true, text: '↑ Season Rank (1 = best)', color: 'rgba(255,255,255,0.58)', font: { family: 'IBM Plex Mono', size: 11 } },
+          ticks: { color: 'rgba(255,255,255,0.58)', font: { family: 'IBM Plex Mono', size: 10 } },
+          grid: { color: 'rgba(255,255,255,0.12)' }
+        }
+      }
+    }
+  });
+}
+
+const trajectoryInput = document.getElementById('trajectoryInput');
+const trajectoryList = document.getElementById('trajectoryList');
+trajectoryInput.addEventListener('input', () => {
+  const q = trajectoryInput.value.toLowerCase().trim();
+  if (!q) { trajectoryList.classList.remove('open'); return; }
+  const matches = ALL_TEAM_NAMES.filter(n => n.toLowerCase().includes(q)).slice(0, 8);
+  trajectoryList.innerHTML = matches.map(n => `<div>${n}</div>`).join('');
+  trajectoryList.classList.toggle('open', matches.length > 0);
+  trajectoryList.querySelectorAll('div').forEach(div => {
+    div.addEventListener('click', () => {
+      trajectoryInput.value = div.textContent;
+      trajectoryList.classList.remove('open');
+      renderTrajectorySingleTeam(div.textContent);
+    });
+  });
+});
+trajectoryInput.addEventListener('blur', () => setTimeout(() => trajectoryList.classList.remove('open'), 150));
+document.getElementById('trajectoryReset').addEventListener('click', () => {
+  trajectoryInput.value = '';
+  renderTrajectoryTopN();
+});
+
+renderTrajectoryTopN();
+
+/* ---------------- Bracket tab ---------------- */
+const ROUND_ORDER = ['First Four', 'Round of 64', 'Round of 32', 'Sweet 16', 'Elite 8', 'Final Four', 'Championship'];
+
+function renderMatchupCard(g, hasResults) {
+  const p1 = g.pred_prob1 != null ? Math.round(g.pred_prob1 * 100) : null;
+  const p2 = p1 != null ? 100 - p1 : null;
+  let cls = 'matchup-card';
+  let badge = '';
+  if (hasResults && g.correct === true) { cls += ' correct'; badge = '<span class="mc-badge">CORRECT</span>'; }
+  else if (hasResults && g.correct === false) { cls += ' incorrect'; badge = '<span class="mc-badge">MISS</span>'; }
+  else if (!hasResults) { cls += ' projected'; badge = '<span class="mc-badge">PROJECTED</span>'; }
+
+  const team1IsWinner = g.winner === g.team1;
+  const score1 = hasResults ? g.actual_score1 : (g.pred_score1 != null ? Math.round(g.pred_score1) : '–');
+  const score2 = hasResults ? g.actual_score2 : (g.pred_score2 != null ? Math.round(g.pred_score2) : '–');
+
+  return `<div class="${cls}">
+    <div class="mc-team ${team1IsWinner ? 'mc-winner' : 'mc-loser'}">
+      <span><span class="mc-seed">${g.seed1 ?? ''}</span><span class="mc-name">${g.team1}</span></span>
+      <span class="mc-score">${score1}</span>
+    </div>
+    <div class="mc-team ${!team1IsWinner ? 'mc-winner' : 'mc-loser'}">
+      <span><span class="mc-seed">${g.seed2 ?? ''}</span><span class="mc-name">${g.team2}</span></span>
+      <span class="mc-score">${score2}</span>
+    </div>
+    <div class="mc-meta">
+      <span>Model favored ${p1 != null && p1 >= p2 ? g.team1 : g.team2} ${p1 != null ? Math.max(p1, p2) : '–'}%</span>
+      ${badge}
+    </div>
+  </div>`;
+}
+
+const BRACKET_SECTIONS = {
+  playin: ['First Four'],
+  early: ['Round of 64', 'Round of 32', 'Sweet 16'],
+  final: ['Elite 8', 'Final Four', 'Championship'],
+};
+let bracketSection = 'early';
+
+const TREE_BOX_W = 208, TREE_BOX_H = 62, TREE_COL_GAP = 48, TREE_UNIT = 78;
+
+function renderTreeBox(g, left, top, hasResults) {
+  const team1IsWinner = g.winner === g.team1;
+  const score1 = hasResults ? g.actual_score1 : (g.pred_score1 != null ? Math.round(g.pred_score1) : '–');
+  const score2 = hasResults ? g.actual_score2 : (g.pred_score2 != null ? Math.round(g.pred_score2) : '–');
+  let cls = 'tree-box';
+  if (hasResults && g.correct === true) cls += ' correct';
+  else if (hasResults && g.correct === false) cls += ' incorrect';
+  else if (!hasResults) cls += ' projected';
+
+  const p1 = g.pred_prob1 != null ? Math.round(g.pred_prob1 * 100) : null;
+  let metaLine = '';
+  if (p1 != null) {
+    const p2 = 100 - p1;
+    const favTeam = p1 >= p2 ? g.team1 : g.team2;
+    const favPct = Math.max(p1, p2);
+    metaLine = hasResults
+      ? `Model: ${Math.round(g.pred_score1)}–${Math.round(g.pred_score2)} (${favTeam} ${favPct}%)`
+      : `Projected: ${Math.round(g.pred_score1)}–${Math.round(g.pred_score2)} (${favTeam} ${favPct}%)`;
+  }
+
+  return `<div class="${cls}" style="left:${left}px; top:${top}px;">
+    <div class="tb-team ${team1IsWinner ? 'tb-winner' : 'tb-loser'}">
+      <span><span class="tb-seed">${g.seed1 ?? ''}</span><span class="tb-name">${g.team1}</span></span>
+      <span class="tb-score">${score1}</span>
+    </div>
+    <div class="tb-team ${!team1IsWinner ? 'tb-winner' : 'tb-loser'}">
+      <span><span class="tb-seed">${g.seed2 ?? ''}</span><span class="tb-name">${g.team2}</span></span>
+      <span class="tb-score">${score2}</span>
+    </div>
+    ${metaLine ? `<div class="tb-meta">${metaLine}</div>` : ''}
+  </div>`;
+}
+
+function layoutBracketTree(containerEl, roundsData, hasResults) {
+  let html = '';
+  let maxHeight = 0;
+
+  roundsData.forEach((rd, r) => {
+    rd.games.forEach((g, idx) => {
+      const centerY = TREE_UNIT * Math.pow(2, r) * (idx + 0.5);
+      const top = centerY - TREE_BOX_H / 2;
+      const left = r * (TREE_BOX_W + TREE_COL_GAP);
+      maxHeight = Math.max(maxHeight, centerY + TREE_BOX_H);
+      html += renderTreeBox(g, left, top, hasResults);
+
+      if (r < roundsData.length - 1) {
+        const lineX1 = left + TREE_BOX_W;
+        const lineXmid = left + TREE_BOX_W + TREE_COL_GAP / 2;
+        html += `<div class="bracket-line bracket-line-h" style="left:${lineX1}px; top:${centerY}px; width:${TREE_COL_GAP / 2}px;"></div>`;
+        if (idx % 2 === 0) {
+          const centerYSibling = TREE_UNIT * Math.pow(2, r) * (idx + 1.5);
+          const topV = Math.min(centerY, centerYSibling);
+          const heightV = Math.abs(centerYSibling - centerY);
+          const centerYParent = (centerY + centerYSibling) / 2;
+          html += `<div class="bracket-line bracket-line-v" style="left:${lineXmid}px; top:${topV}px; height:${heightV}px;"></div>`;
+          html += `<div class="bracket-line bracket-line-h" style="left:${lineXmid}px; top:${centerYParent}px; width:${TREE_COL_GAP / 2}px;"></div>`;
+        }
+      }
+    });
+  });
+
+  const totalWidth = roundsData.length * TREE_BOX_W + (roundsData.length - 1) * TREE_COL_GAP;
+  containerEl.innerHTML = `<div class="bracket-tree" style="width:${Math.max(totalWidth, 1)}px; height:${Math.max(maxHeight, 1)}px;">${html}</div>`;
+}
+
+// Elite 8 -> Final Four -> Championship is one converging tree, not 4 separate
+// regions: region W's and X's Elite Eight winners meet in the WX national
+// semifinal, Y's and Z's meet in YZ, and those two meet in the championship.
+function renderFinalStretch(byRound, containerEl, hasResults) {
+  const e8ByRegion = {};
+  (byRound['Elite 8'] || []).forEach(g => { e8ByRegion[g.region] = g; });
+  const round0 = ['W', 'X', 'Y', 'Z'].map(r => e8ByRegion[r]).filter(Boolean);
+  const round1 = (byRound['Final Four'] || []).sort((a, b) => a.position - b.position);
+  const round2 = (byRound['Championship'] || []).sort((a, b) => a.position - b.position);
+
+  if (!round0.length && !round1.length && !round2.length) {
+    containerEl.innerHTML = `<div style="text-align:center; padding: 40px 20px; color: var(--muted-dim); font-family:'IBM Plex Mono',monospace; font-size:13px;">No games available yet.</div>`;
+    return;
+  }
+  containerEl.innerHTML = `<div class="region-block"><div class="region-block-title">Elite 8 → Final Four → Championship</div><div class="tree-scroll"><div id="treeContainer_finalstretch"></div></div></div>`;
+  layoutBracketTree(document.getElementById('treeContainer_finalstretch'),
+    [{ games: round0 }, { games: round1 }, { games: round2 }], hasResults);
+}
+
+function renderBracketTab() {
+  const bd = getBracketDataFor(currentLeague, currentYear);
+  const emptyState = document.getElementById('bracketEmptyState');
+  const roundsEl = document.getElementById('bracketRounds');
+  const descEl = document.getElementById('bracketDescription');
+  const sectionToggle = document.getElementById('bracketSectionToggle');
+  document.getElementById('yearBadgeBracket').textContent = currentYear;
+
+  if (!bd) {
+    emptyState.style.display = 'block';
+    sectionToggle.style.display = 'none';
+    roundsEl.innerHTML = '';
+    descEl.textContent = 'No seeded bracket available for this season.';
+    return;
+  }
+  emptyState.style.display = 'none';
+  sectionToggle.style.display = 'flex';
+  descEl.textContent = bd.has_results
+    ? "Every actual tournament game, with the model's pre-tournament predicted score and win probability alongside the real result. Correct calls and misses are marked separately."
+    : "Seeds are set but the tournament hasn't been played yet — this shows the model's projected bracket, advancing the favorite at every round.";
+
+  const byRound = {};
+  bd.games.forEach(g => { (byRound[g.round] = byRound[g.round] || []).push(g); });
+
+  if (bracketSection === 'playin') {
+    const games = (byRound['First Four'] || []).sort((a, b) => a.position - b.position);
+    if (!games.length) {
+      roundsEl.innerHTML = `<div style="text-align:center; padding: 40px 20px; color: var(--muted-dim); font-family:'IBM Plex Mono',monospace; font-size:13px;">No play-in games this season.</div>`;
+      return;
+    }
+    const cards = games.map(g => renderMatchupCard(g, bd.has_results)).join('');
+    roundsEl.innerHTML = `<div class="round-group"><div class="round-group-title">First Four (${games.length})</div><div class="matchup-cards">${cards}</div></div>`;
+    return;
+  }
+
+  if (bracketSection === 'final') {
+    renderFinalStretch(byRound, roundsEl, bd.has_results);
+    return;
+  }
+
+  const sectionRounds = BRACKET_SECTIONS[bracketSection]; // ['Round of 64','Round of 32','Sweet 16']
+  const regions = ['W', 'X', 'Y', 'Z'];
+  roundsEl.innerHTML = regions.map(r =>
+    `<div class="region-block"><div class="region-block-title">Region ${r}</div><div class="tree-scroll"><div id="treeContainer_${r}"></div></div></div>`
+  ).join('');
+
+  regions.forEach(r => {
+    const rounds = sectionRounds.map(rn => (byRound[rn] || []).filter(g => g.region === r).sort((a, b) => a.position - b.position));
+    const el = document.getElementById(`treeContainer_${r}`);
+    if (!rounds.some(rd => rd.length)) {
+      el.parentElement.parentElement.style.display = 'none';
+      return;
+    }
+    layoutBracketTree(el, rounds.map(games => ({ games })), bd.has_results);
+  });
+}
+
+document.getElementById('bracketSectionToggle').querySelectorAll('button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('bracketSectionToggle').querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    bracketSection = btn.dataset.section;
+    renderBracketTab();
+  });
+});
+
+/* ---------------- Simulator tab ---------------- */
+function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function getTopologyFor(league) {
+  return league === 'mens' ? BRACKET_TOPOLOGY.mens : BRACKET_TOPOLOGY.womens;
+}
+
+function simulatorPredict(team1, team2, roundName, teamToSeedNum) {
+  const a = teamMap[team1], b = teamMap[team2];
+  if (!a || !b) return { score1: 0, score2: 0, prob1: 0.5 };
+  let hcaTerm = 0;
+  if (currentLeague === 'womens' && (roundName === 'Round of 64' || roundName === 'Round of 32')) {
+    const n1 = teamToSeedNum[team1] ?? 99, n2 = teamToSeedNum[team2] ?? 99;
+    if (n1 <= 4 && n1 < n2) hcaTerm = a.hca ?? LEAGUE_HCA;
+    else if (n2 <= 4 && n2 < n1) hcaTerm = -(b.hca ?? LEAGUE_HCA);
+  }
+  const poss = (a.adj_t + b.adj_t) / 2;
+  const exp1 = a.adj_o * b.adj_d / D1_AVG_EFF;
+  const exp2 = b.adj_o * a.adj_d / D1_AVG_EFF;
+  const score1 = exp1 * poss / 100 + hcaTerm / 2;
+  const score2 = exp2 * poss / 100 - hcaTerm / 2;
+  const prob1 = calibratedWinProb(score1 - score2, currentLeague);
+  return { score1, score2, prob1 };
+}
+
+// mirrors the Python _compute_positions logic, but for the client-side topology
+function computeSlotPositions(topo) {
+  const positions = {};
+  const slotDef = topo.slotDef;
+
+  function regionOf(code) {
+    if (['R1', 'R2', 'R3', 'R4'].includes(code.slice(0, 2))) return code[2];
+    if (code.length <= 4 && 'WXYZ'.includes(code[0])) return code[0];
+    return null;
+  }
+  function collectLeaves(code, stopPrefix) {
+    if (!slotDef[code] || code.startsWith(stopPrefix)) return [code];
+    const [s, w] = slotDef[code];
+    return [...collectLeaves(s, stopPrefix), ...collectLeaves(w, stopPrefix)];
+  }
+
+  Object.keys(slotDef).forEach(code => {
+    if (!code.startsWith('R4')) return;
+    const region = regionOf(code);
+    positions[code] = { region, position: 0 };
+    ['R1', 'R2', 'R3'].forEach(stop => {
+      collectLeaves(code, stop).forEach((leafCode, i) => { positions[leafCode] = { region, position: i }; });
+    });
+  });
+
+  Object.keys(slotDef).forEach(code => {
+    if (code.length <= 4 && 'WXYZ'.includes(code[0]) && !positions[code]) positions[code] = { region: code[0], position: 0 };
+  });
+
+  if (slotDef['R5WX']) positions['R5WX'] = { region: 'WX', position: 0 };
+  if (slotDef['R5YZ']) positions['R5YZ'] = { region: 'YZ', position: 1 };
+  if (slotDef['R6CH']) positions['R6CH'] = { region: 'FINAL', position: 0 };
+  return positions;
+}
+
+let simulatorSection = 'early';
+let SIM_POSITIONS_CACHE = { mens: null, womens: null };
+
+function simulateBracket(bracketNum) {
+  const topo = getTopologyFor(currentLeague);
+  if (!SIM_POSITIONS_CACHE[currentLeague]) SIM_POSITIONS_CACHE[currentLeague] = computeSlotPositions(topo);
+  const positions = SIM_POSITIONS_CACHE[currentLeague];
+
+  const teamToSeedNum = {};
+  Object.keys(topo.seedToTeam).forEach(code => { teamToSeedNum[topo.seedToTeam[code]] = topo.seedToNum[code]; });
+
+  const seedVal = (bracketNum * 2654435761 + (currentLeague === 'mens' ? 11 : 97) * 40503) >>> 0;
+  const rng = mulberry32(seedVal);
+  const games = [];
+  const memo = {};
+  const roundMap = { R1: 'Round of 64', R2: 'Round of 32', R3: 'Sweet 16', R4: 'Elite 8', R5: 'Final Four', R6: 'Championship' };
+
+  function resolve(code) {
+    if (topo.seedToTeam[code]) return topo.seedToTeam[code];
+    if (memo[code]) return memo[code];
+
+    const [strongCode, weakCode] = topo.slotDef[code];
+    let thisRound = roundMap[code.slice(0, 2)] || code.slice(0, 2);
+    if (code.length <= 3 && 'WXYZ'.includes(code[0])) thisRound = 'First Four';
+
+    const team1 = resolve(strongCode);
+    const team2 = resolve(weakCode);
+    const pred = simulatorPredict(team1, team2, thisRound, teamToSeedNum);
+    const winner = rng() < pred.prob1 ? team1 : team2;
+    const pos = positions[code] || { region: null, position: 0 };
+
+    games.push({
+      slot: code, round: thisRound, team1, team2, winner,
+      seed1: teamToSeedNum[team1], seed2: teamToSeedNum[team2],
+      pred_score1: pred.score1, pred_score2: pred.score2, pred_prob1: pred.prob1,
+      region: pos.region, position: pos.position,
+    });
+    memo[code] = winner;
+    return winner;
+  }
+
+  resolve(topo.finalSlot);
+  return games;
+}
+
+function runSimulator() {
+  const num = Math.max(1, Math.min(1000, parseInt(document.getElementById('simulatorBracketNum').value, 10) || 1));
+  document.getElementById('simulatorBracketNum').value = num;
+
+  const games = simulateBracket(num);
+  const byRound = {};
+  games.forEach(g => { (byRound[g.round] = byRound[g.round] || []).push(g); });
+
+  const champGame = byRound['Championship'] && byRound['Championship'][0];
+  if (champGame) {
+    const runnerUp = champGame.winner === champGame.team1 ? champGame.team2 : champGame.team1;
+    document.getElementById('simulatorChampLabel').textContent = `Bracket #${num} — Champion: ${champGame.winner}  ·  Runner-up: ${runnerUp}`;
+  } else {
+    document.getElementById('simulatorChampLabel').textContent = '';
+  }
+
+  const roundsEl = document.getElementById('simulatorRounds');
+
+  if (simulatorSection === 'playin') {
+    const pgames = (byRound['First Four'] || []).sort((a, b) => a.position - b.position);
+    if (!pgames.length) {
+      roundsEl.innerHTML = `<div style="text-align:center; padding: 40px 20px; color: var(--muted-dim); font-family:'IBM Plex Mono',monospace; font-size:13px;">No play-in games this season.</div>`;
+      return;
+    }
+    const cards = pgames.map(g => renderMatchupCard({ ...g, pred_prob1: g.pred_prob1 }, false)).join('');
+    roundsEl.innerHTML = `<div class="round-group"><div class="round-group-title">First Four (${pgames.length})</div><div class="matchup-cards">${cards}</div></div>`;
+    return;
+  }
+
+  if (simulatorSection === 'final') {
+    renderFinalStretch(byRound, roundsEl, false);
+    return;
+  }
+
+  const sectionRounds = BRACKET_SECTIONS[simulatorSection]; // ['Round of 64','Round of 32','Sweet 16']
+  const regions = ['W', 'X', 'Y', 'Z'];
+  roundsEl.innerHTML = regions.map(r =>
+    `<div class="region-block"><div class="region-block-title">Region ${r}</div><div class="tree-scroll"><div id="simTreeContainer_${r}"></div></div></div>`
+  ).join('');
+  regions.forEach(r => {
+    const rounds = sectionRounds.map(rn => (byRound[rn] || []).filter(g => g.region === r).sort((a, b) => a.position - b.position));
+    const el = document.getElementById(`simTreeContainer_${r}`);
+    if (!rounds.some(rd => rd.length)) { el.parentElement.parentElement.style.display = 'none'; return; }
+    layoutBracketTree(el, rounds.map(gs => ({ games: gs })), false);
+  });
+}
+
+document.getElementById('simulatorSectionToggle').querySelectorAll('button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('simulatorSectionToggle').querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    simulatorSection = btn.dataset.section;
+    runSimulator();
+  });
+});
+
+function refreshSimulatorTab() {
+  const bd = getBracketDataFor(currentLeague, currentYear);
+  const unavailable = document.getElementById('simulatorUnavailable');
+  const content = document.getElementById('simulatorContent');
+  document.getElementById('yearBadgeSimulator').textContent = currentYear;
+
+  if (!bd || bd.has_results) {
+    unavailable.style.display = 'block';
+    content.style.display = 'none';
+    return;
+  }
+  unavailable.style.display = 'none';
+  content.style.display = 'block';
+  runSimulator();
+}
+
+document.getElementById('simulatorBracketNum').addEventListener('input', runSimulator);
+document.getElementById('simulatorRandomBtn').addEventListener('click', () => {
+  document.getElementById('simulatorBracketNum').value = 1 + Math.floor(Math.random() * 1000);
+  runSimulator();
+});
+
+renderBracketTab();
+refreshSimulatorTab();
+refreshConfDropdowns();
+rankingsTable.refresh();
+alltimeTable.refresh();
+
+/* ---------------- League switching ---------------- */
+function switchLeague(league) {
+  currentLeague = league;
+  ALL_YEARS = league === 'mens' ? MENS_DATA : WOMENS_DATA;
+  YEAR_KEYS = Object.keys(ALL_YEARS.years).sort((a, b) => b - a);
+  currentYear = YEAR_KEYS[0];
+
+  yearSelect.innerHTML = YEAR_KEYS.map(y => `<option value="${y}">${y}</option>`).join('');
+  yearSelect.value = currentYear;
+  DATA = getYearData(currentYear);
+
+  const meta = LEAGUE_META[league];
+  document.getElementById('metaGames').textContent = meta.games;
+  document.getElementById('metaSeasons').textContent = meta.seasons;
+  document.getElementById('metaAccuracy').textContent = meta.accuracy;
+
+  ['yearBadgeRankings', 'yearBadgeMatchup', 'yearBadgeQuadrant', 'yearBadgeBracket', 'yearBadgeSimulator'].forEach(id => {
+    document.getElementById(id).textContent = currentYear;
+  });
+
+  document.getElementById('rankingsConfFilter').value = '';
+  document.getElementById('quadrantConfFilter').value = '';
+  document.getElementById('alltimeConfFilter').value = '';
+  refreshConfDropdowns();
+  refreshRankingsEnrichment();
+
+  rankingsTable.setData(DATA.rankings);
+  syncTodayMatchups(league);
+  refreshMatchupData();
+  quadrantSearchTerm = '';
+  document.getElementById('quadrantSearch').value = '';
+  updateQuadrantChart();
+  document.getElementById('scoreboard').classList.remove('show');
+
+  rebuildSharedIndices();
+
+  alltimeWindow = 'all'; alltimeTier = 'half'; alltimeMode = 'regular';
+  document.querySelectorAll('#alltimeWindowToggle button').forEach(b => b.classList.toggle('active', b.dataset.window === 'all'));
+  document.querySelectorAll('#alltimeMinToggle button').forEach(b => b.classList.toggle('active', b.dataset.tier === 'half'));
+  document.querySelectorAll('#alltimeModeToggle button').forEach(b => b.classList.toggle('active', b.dataset.mode === 'regular'));
+  document.getElementById('alltimeSearch').value = '';
+  recomputeAlltime();
+
+  trajectoryInput.value = '';
+  renderTrajectoryTopN();
+
+  bracketSection = 'early';
+  document.querySelectorAll('#bracketSectionToggle button').forEach(b => b.classList.toggle('active', b.dataset.section === 'early'));
+  simulatorSection = 'early';
+  document.querySelectorAll('#simulatorSectionToggle button').forEach(b => b.classList.toggle('active', b.dataset.section === 'early'));
+  renderBracketTab();
+  refreshSimulatorTab();
+}
+
+
+
+</script>
+</body>
+</html>
