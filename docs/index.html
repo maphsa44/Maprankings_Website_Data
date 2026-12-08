@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MapRankings — College Basketball Model</title>
+<meta name="theme-color" content="#120D0C">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MapRankings">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -2200,6 +2206,20 @@ function switchLeague(league) {
 
 
 
+</script>
+<script>
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  var host = location.hostname;
+  var local = host === 'localhost' || host === '127.0.0.1';
+  if (location.protocol !== 'https:' && !local) return;
+  if (host !== 'maphsa44.github.io' && !local) return;
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function (err) {
+      console.warn('MapRankings: service worker registration failed', err);
+    });
+  });
+})();
 </script>
 </body>
 </html>
