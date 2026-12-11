@@ -55,7 +55,7 @@
   /* ---------- Header ---------- */
   header {
     border-bottom: 1px solid var(--border);
-    padding: 28px 5vw 0;
+    padding: 28px 3vw 0;
     position: sticky;
     top: 0;
     background: rgba(18,13,12,0.92);
@@ -66,7 +66,7 @@
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    max-width: 1200px;
+    max-width: 1720px;
     margin: 0 auto;
     flex-wrap: wrap;
     gap: 12px;
@@ -136,7 +136,7 @@
   .conf-select option { background: var(--panel); color: var(--text); }
 
   nav {
-    max-width: 1200px;
+    max-width: 1720px;
     margin: 0 auto;
     display: flex;
     gap: 4px;
@@ -158,7 +158,7 @@
   nav button.active { color: var(--amber); border-bottom-color: var(--amber); }
   nav button.active .idx { color: var(--amber); }
 
-  main { max-width: 1200px; margin: 0 auto; padding: 40px 5vw 100px; }
+  main { max-width: 1720px; margin: 0 auto; padding: 40px 3vw 100px; }
   section { display: none; animation: fadeIn 0.35s ease; }
   section.active { display: block; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
@@ -513,7 +513,7 @@
 
   footer {
     border-top: 1px solid var(--border);
-    padding: 24px 5vw;
+    padding: 24px 3vw;
     text-align: center;
     color: var(--muted-dim);
     font-family: 'IBM Plex Mono', monospace;
@@ -569,8 +569,8 @@
   <section id="rankings" class="active">
     <div class="section-head">
       <div class="eyebrow">Season simulation — <span class="year-badge" id="yearBadgeRankings">2026</span></div>
-      <h2>If every team played every team</h2>
-      <p>Every rated team simulated against every other team on a neutral court. Rank and Win % are built from win <em>probability</em>, not a coin-flip binary — an 80% favorite earns 0.8 expected wins and 0.2 losses for that game, summed across every opponent. Record is the team's actual win-loss record.</p>
+      <h2 id="rankingsTitle">If every team played every team</h2>
+      <p id="rankingsDesc">Every rated team simulated against every other team on a neutral court. Rank and Win % are built from win <em>probability</em>, not a coin-flip binary — an 80% favorite earns 0.8 expected wins and 0.2 losses for that game, summed across every opponent. Record is the team's actual win-loss record.</p>
     </div>
 
     <div class="table-controls">
@@ -864,6 +864,8 @@ function getYearData(year) {
   return {
     teams: rowsToObjects(y.teams, ALL_YEARS.columns.teams),
     rankings: rowsToObjects(y.rankings, ALL_YEARS.columns.rankings),
+    perfRankings: (y.perf_rankings && ALL_YEARS.columns.perf_rankings)
+      ? rowsToObjects(y.perf_rankings, ALL_YEARS.columns.perf_rankings) : [],
     streaks: rowsToObjects(y.streaks, ALL_YEARS.columns.streaks),
     tourneyField: y.tourney_field || [],
     tourneyAchievement: rowsToObjects(y.tourney || [], ALL_YEARS.columns.tourney),
@@ -898,7 +900,7 @@ yearSelect.addEventListener('change', () => {
   });
   refreshConfDropdowns();
   refreshRankingsEnrichment();
-  rankingsTable.setData(DATA.rankings);
+  applyRankingsData();
   refreshMatchupData();
   updateQuadrantChart();
   document.getElementById('scoreboard').classList.remove('show');
@@ -964,9 +966,20 @@ function wireTable({ tableId, bodyId, searchId, countId, initialData, renderRow,
   const searchBox = document.getElementById(searchId);
   const countEl = document.getElementById(countId);
   const table = document.getElementById(tableId);
+  const thead = table.querySelector('thead');
   const confSelect = confSelectId ? document.getElementById(confSelectId) : null;
   let sortKey = defaultKey, sortDir = defaultDir;
   let data = initialData;
+  let rowRenderer = renderRow;
+  let headerColumns = null;
+
+  function renderHeader() {
+    if (!headerColumns) return;
+    thead.querySelector('tr').innerHTML = headerColumns.map(c => {
+      const title = c.title ? ` title="${c.title}"` : '';
+      return `<th data-key="${c.key}" data-type="${c.type}"${title}>${c.label}</th>`;
+    }).join('');
+  }
 
   function render() {
     const q = (searchBox.value || '').toLowerCase().trim();
@@ -977,13 +990,16 @@ function wireTable({ tableId, bodyId, searchId, countId, initialData, renderRow,
     }
     rows.sort((a, b) => {
       let va = a[sortKey], vb = b[sortKey];
+      if (va == null || vb == null) {
+        return va == null ? (vb == null ? 0 : 1) : -1;
+      }
       if (typeof va === 'string') { va = va.toLowerCase(); vb = vb.toLowerCase(); }
       if (va < vb) return sortDir === 'asc' ? -1 : 1;
       if (va > vb) return sortDir === 'asc' ? 1 : -1;
       return 0;
     });
     countEl.textContent = rows.length + ' teams';
-    tbody.innerHTML = rows.map(renderRow).join('');
+    tbody.innerHTML = rows.map(rowRenderer).join('');
     table.querySelectorAll('th').forEach(th => {
       th.classList.toggle('sorted', th.dataset.key === sortKey);
       th.querySelector('.arrow')?.remove();
@@ -993,19 +1009,29 @@ function wireTable({ tableId, bodyId, searchId, countId, initialData, renderRow,
     });
   }
 
-  table.querySelectorAll('th').forEach(th => {
-    th.addEventListener('click', () => {
-      const key = th.dataset.key;
-      if (sortKey === key) { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; }
-      else { sortKey = key; sortDir = th.dataset.type === 'str' ? 'asc' : 'desc'; }
-      render();
-    });
+  thead.addEventListener('click', event => {
+    const th = event.target.closest('th');
+    if (!th) return;
+    const key = th.dataset.key;
+    if (sortKey === key) { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; }
+    else { sortKey = key; sortDir = th.dataset.type === 'str' ? 'asc' : 'desc'; }
+    render();
   });
   searchBox.addEventListener('input', render);
   if (confSelect) confSelect.addEventListener('change', render);
   render();
 
-  return { setData(newData) { data = newData; render(); }, refresh: render };
+  return {
+    setData(newData) { data = newData; render(); },
+    setConfig({ data: newData, columns, renderRow: newRenderer, defaultKey: newKey, defaultDir: newDir } = {}) {
+      if (newData !== undefined) data = newData;
+      if (columns !== undefined) { headerColumns = columns; renderHeader(); }
+      if (newRenderer) rowRenderer = newRenderer;
+      if (newKey) { sortKey = newKey; sortDir = newDir || 'asc'; }
+      render();
+    },
+    refresh: render
+  };
 }
 
 /* ---------------- Conference filtering ---------------- */
@@ -1091,6 +1117,116 @@ function tourneyBadgeClass(label) {
   if (label === 'Runner-up') return 'runnerup';
   return 'other';
 }
+const RANKINGS_PERF_COLUMNS = [
+  { key: 'raw_rank', label: 'Raw Rank', type: 'num', title: 'Current production rank' },
+  { key: 'adj_rank', label: 'Adj Rank', type: 'num', title: 'Performance-adjusted rank' },
+  { key: 'team', label: 'Team', type: 'str' },
+  { key: 'conference', label: 'Conference', type: 'str' },
+  { key: 'record', label: 'Record', type: 'str' },
+  { key: 'adj_rating', label: 'Perf Adj', type: 'num', title: 'Final performance-adjusted rating' },
+  { key: 'perf_win_resid_w', label: 'Perf vs Model', type: 'num' },
+  { key: 'sos', label: 'SOS', type: 'num' },
+  { key: 'adj_off', label: 'AdjO', type: 'num' },
+  { key: 'adj_def', label: 'AdjD', type: 'num' },
+];
+const RANKINGS_BASE_COLUMNS = [
+  { key: 'rank', label: 'Rank', type: 'num' },
+  { key: 'team', label: 'Team', type: 'str' },
+  { key: 'record', label: 'Record', type: 'str' },
+  { key: 'win_pct', label: 'Win %', type: 'num' },
+  { key: 'avg_margin', label: 'Avg Margin', type: 'num' },
+  { key: 'adj_o', label: 'AdjO', type: 'num' },
+  { key: 'adj_d', label: 'AdjD', type: 'num' },
+];
+const RANKINGS_PERF_DESC = `<b>Raw Rank</b> is the current published production rank. <b>Adj Rank</b> applies the performance adjustment: recency-weighted ratings, a high-major cupcake week cap, and an opponent-weighted comparison of actual results to projections. <b>Perf Adj</b> is the final adjusted rating, not the adjustment points. <b>Perf vs Model</b> shows weighted wins above expectation and the weighted margin residual. <b>SOS</b>, <b>AdjO</b>, and <b>AdjD</b> are the model's strength-of-schedule and efficiency components; AdjO/AdjD include their rank among rated teams. A blank Raw Rank means the performance set includes a team the production ranking omitted. In-progress seasons are provisional.`;
+const RANKINGS_BASE_DESC = `Every rated team simulated against every other team on a neutral court. Rank and Win % are built from win <em>probability</em>, not a coin-flip binary — an 80% favorite earns 0.8 expected wins and 0.2 losses for that game, summed across every opponent. Record is the team's actual win-loss record.`;
+
+function fmtNum(value, places = 2) {
+  const n = Number(value);
+  if (value == null || Number.isNaN(n)) return '–';
+  return n.toFixed(places);
+}
+function fmtSigned(value, places = 2) {
+  const n = Number(value);
+  if (value == null || Number.isNaN(n)) return '–';
+  return (n > 0 ? '+' : '') + n.toFixed(places);
+}
+function signedSpan(value, places = 2) {
+  const n = Number(value);
+  if (value == null || Number.isNaN(n)) return '–';
+  const cls = n > 0 ? 'margin-pos' : n < 0 ? 'margin-neg' : '';
+  return `<span class="${cls}">${fmtSigned(n, places)}</span>`;
+}
+function residualCell(win, margin) {
+  if (win == null || margin == null || Number.isNaN(Number(win)) || Number.isNaN(Number(margin))) return '–';
+  return `${signedSpan(win, 2)} W / ${signedSpan(margin, 2)} pts`;
+}
+function ratingRankCell(value, rank) {
+  if (value == null || Number.isNaN(Number(value))) return '–';
+  const suffix = rank != null ? `<span class="stat-rank">#${rank}</span>` : '';
+  return `${Number(value).toFixed(1)}${suffix}`;
+}
+function rankingBadge(r) {
+  const label = r.tourney_result || tourneyResultLabel(r.team);
+  return label ? `<span class="tourney-badge ${tourneyBadgeClass(label)}">${label}</span>` : '';
+}
+function renderPerfRankingRow(r) {
+  const conf = r.conference ? confDisplayName(r.conference) : '–';
+  return `<tr>
+    <td class="mono"><span class="rank-badge">${r.raw_rank != null ? r.raw_rank : '–'}</span></td>
+    <td class="mono"><span class="rank-badge">${r.adj_rank != null ? r.adj_rank : '–'}</span></td>
+    <td class="team-name">${r.team}${rankingBadge(r)}</td>
+    <td>${conf}</td>
+    <td class="mono">${r.record || '–'}</td>
+    <td class="mono">${fmtNum(r.adj_rating, 2)}</td>
+    <td class="mono">${residualCell(r.perf_win_resid_w, r.perf_margin_resid_w)}</td>
+    <td class="mono">${signedSpan(r.sos, 2)}</td>
+    <td class="mono">${ratingRankCell(r.adj_off, r.adj_off_rank)}</td>
+    <td class="mono">${ratingRankCell(r.adj_def, r.adj_def_rank)}</td>
+  </tr>`;
+}
+function renderBaseRankingRow(r) {
+  return `<tr>
+    <td class="mono"><span class="rank-badge">${r.rank}</span></td>
+    <td class="team-name">${r.team}${rankingBadge(r)}</td>
+    <td class="mono">${r.record}</td>
+    <td class="mono"><div class="pct-bar-wrap"><div class="pct-bar-track"><div class="pct-bar-fill" style="width:${(r.win_pct*100).toFixed(0)}%"></div></div>${(r.win_pct*100).toFixed(1)}%</div></td>
+    <td class="mono ${r.avg_margin >= 0 ? 'margin-pos' : 'margin-neg'}">${r.avg_margin > 0 ? '+' : ''}${r.avg_margin.toFixed(1)}</td>
+    <td class="mono">${r.adj_o != null ? r.adj_o.toFixed(1) : '–'}${r.o_rank ? `<span class="stat-rank">#${r.o_rank}</span>` : ''}</td>
+    <td class="mono">${r.adj_d != null ? r.adj_d.toFixed(1) : '–'}${r.d_rank ? `<span class="stat-rank">#${r.d_rank}</span>` : ''}</td>
+  </tr>`;
+}
+function applyRankingsData() {
+  const perf = (DATA.perfRankings || []).length > 0;
+  const title = document.getElementById('rankingsTitle');
+  const desc = document.getElementById('rankingsDesc');
+  if (perf) {
+    if (title) title.textContent = 'Performance-adjusted power rankings';
+    if (desc) desc.innerHTML = RANKINGS_PERF_DESC;
+    rankingsTable.setConfig({
+      data: DATA.perfRankings,
+      columns: RANKINGS_PERF_COLUMNS,
+      renderRow: renderPerfRankingRow,
+      defaultKey: 'adj_rank',
+      defaultDir: 'asc',
+    });
+  } else {
+    if (title) title.textContent = 'If every team played every team';
+    if (desc) desc.innerHTML = RANKINGS_BASE_DESC;
+    rankingsTable.setConfig({
+      data: DATA.rankings,
+      columns: RANKINGS_BASE_COLUMNS,
+      renderRow: renderBaseRankingRow,
+      defaultKey: 'rank',
+      defaultDir: 'asc',
+    });
+  }
+}
+function enrichPerfRankingsRows() {
+  (DATA.perfRankings || []).forEach(r => {
+    if (!r.tourney_result) r.tourney_result = tourneyResultLabel(r.team);
+  });
+}
 function enrichRankingsRows() {
   DATA.rankings.forEach(r => {
     const adjInfo = ADJ_RANK_LOOKUP[r.team];
@@ -1105,24 +1241,18 @@ function refreshRankingsEnrichment() {
   rebuildAdjRankLookup();
   rebuildTourneyResultLookup();
   enrichRankingsRows();
+  enrichPerfRankingsRows();
 }
 
 /* ---------------- Rankings tab ---------------- */
 refreshRankingsEnrichment();
 const rankingsTable = wireTable({
   tableId: 'rankingsTable', bodyId: 'rankingsBody', searchId: 'rankingsSearch', countId: 'rankingsCount',
-  initialData: DATA.rankings, defaultKey: 'rank', defaultDir: 'asc',
+  initialData: [], defaultKey: 'adj_rank', defaultDir: 'asc',
   confSelectId: 'rankingsConfFilter', getConfLookup: () => CURRENT_CONF_LOOKUP,
-  renderRow: r => `<tr>
-    <td class="mono"><span class="rank-badge">${r.rank}</span></td>
-    <td class="team-name">${r.team}${r.tourney_result ? `<span class="tourney-badge ${tourneyBadgeClass(r.tourney_result)}">${r.tourney_result}</span>` : ''}</td>
-    <td class="mono">${r.record}</td>
-    <td class="mono"><div class="pct-bar-wrap"><div class="pct-bar-track"><div class="pct-bar-fill" style="width:${(r.win_pct*100).toFixed(0)}%"></div></div>${(r.win_pct*100).toFixed(1)}%</div></td>
-    <td class="mono ${r.avg_margin >= 0 ? 'margin-pos' : 'margin-neg'}">${r.avg_margin > 0 ? '+' : ''}${r.avg_margin.toFixed(1)}</td>
-    <td class="mono">${r.adj_o != null ? r.adj_o.toFixed(1) : '–'}${r.o_rank ? `<span class="stat-rank">#${r.o_rank}</span>` : ''}</td>
-    <td class="mono">${r.adj_d != null ? r.adj_d.toFixed(1) : '–'}${r.d_rank ? `<span class="stat-rank">#${r.d_rank}</span>` : ''}</td>
-  </tr>`
+  renderRow: renderPerfRankingRow
 });
+applyRankingsData();
 
 /* ---------------- Matchup tab ---------------- */
 let teamMap = {};
@@ -2177,7 +2307,7 @@ function switchLeague(league) {
   refreshConfDropdowns();
   refreshRankingsEnrichment();
 
-  rankingsTable.setData(DATA.rankings);
+  applyRankingsData();
   syncTodayMatchups(league);
   refreshMatchupData();
   quadrantSearchTerm = '';
