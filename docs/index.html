@@ -1119,11 +1119,11 @@ function tourneyBadgeClass(label) {
 }
 const RANKINGS_PERF_COLUMNS = [
   { key: 'raw_rank', label: 'Raw Rank', type: 'num', title: 'Current production rank' },
-  { key: 'adj_rank', label: 'Adj Rank', type: 'num', title: 'Performance-adjusted rank' },
+  { key: 'adj_rank', label: 'Adj Rank', type: 'num', title: 'Production baseline plus recency and performance adjustments' },
   { key: 'team', label: 'Team', type: 'str' },
   { key: 'conference', label: 'Conference', type: 'str' },
   { key: 'record', label: 'Record', type: 'str' },
-  { key: 'adj_rating', label: 'Perf Adj', type: 'num', title: 'Final performance-adjusted rating' },
+  { key: 'adj_rating', label: 'Adj Rating', type: 'num', title: 'Final production-anchored rating' },
   { key: 'perf_win_resid_w', label: 'Perf vs Model', type: 'num' },
   { key: 'sos', label: 'SOS', type: 'num' },
   { key: 'adj_off', label: 'AdjO', type: 'num' },
@@ -1138,7 +1138,7 @@ const RANKINGS_BASE_COLUMNS = [
   { key: 'adj_o', label: 'AdjO', type: 'num' },
   { key: 'adj_d', label: 'AdjD', type: 'num' },
 ];
-const RANKINGS_PERF_DESC = `<b>Raw Rank</b> is the current published production rank. <b>Adj Rank</b> applies the performance adjustment: recency-weighted ratings, a high-major cupcake week cap, and an opponent-weighted comparison of actual results to projections. <b>Perf Adj</b> is the final adjusted rating, not the adjustment points. <b>Perf vs Model</b> shows weighted wins above expectation and the weighted margin residual. <b>SOS</b>, <b>AdjO</b>, and <b>AdjD</b> are the model's strength-of-schedule and efficiency components; AdjO/AdjD include their rank among rated teams. A blank Raw Rank means the performance set includes a team the production ranking omitted. In-progress seasons are provisional.`;
+const RANKINGS_PERF_DESC = `<b>Raw Rank</b> is the current published production rank and <b>Raw Rating</b> is the production CBBModel average margin. <b>Adj Rank</b> starts from that production baseline, adds the recency/high-major-cupcake delta, then applies an opponent-weighted comparison of actual results to projections. <b>Adj Rating</b> is the final adjusted rating, not the adjustment points. <b>Perf vs Model</b> shows weighted wins above expectation and the weighted margin residual. <b>SOS</b>, <b>AdjO</b>, and <b>AdjD</b> are the production CBBModel team-stat components; AdjO/AdjD include their rank among rated teams. A blank Raw Rank means the performance set includes a team the production ranking omitted. In-progress seasons are provisional.`;
 const RANKINGS_BASE_DESC = `Every rated team simulated against every other team on a neutral court. Rank and Win % are built from win <em>probability</em>, not a coin-flip binary — an 80% favorite earns 0.8 expected wins and 0.2 losses for that game, summed across every opponent. Record is the team's actual win-loss record.`;
 
 function fmtNum(value, places = 2) {
