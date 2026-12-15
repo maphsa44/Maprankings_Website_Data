@@ -553,13 +553,14 @@
   </div>
   <nav>
     <button class="tab-btn active" data-tab="rankings"><span class="idx">01</span>RANKINGS</button>
-    <button class="tab-btn" data-tab="today"><span class="idx">02</span>TODAY'S MATCHUPS</button>
-    <button class="tab-btn" data-tab="matchup"><span class="idx">03</span>MATCHUP</button>
-    <button class="tab-btn" data-tab="quadrant"><span class="idx">04</span>QUADRANT</button>
-    <button class="tab-btn" data-tab="alltime"><span class="idx">05</span>ALL-TIME</button>
-    <button class="tab-btn" data-tab="trajectory"><span class="idx">06</span>TRAJECTORY</button>
-    <button class="tab-btn" data-tab="bracket"><span class="idx">07</span>BRACKET</button>
-    <button class="tab-btn" data-tab="simulator"><span class="idx">08</span>SIMULATOR</button>
+    <button class="tab-btn" data-tab="teamoverview"><span class="idx">02</span>TEAM OVERVIEW</button>
+    <button class="tab-btn" data-tab="today"><span class="idx">03</span>TODAY'S MATCHUPS</button>
+    <button class="tab-btn" data-tab="matchup"><span class="idx">04</span>MATCHUP</button>
+    <button class="tab-btn" data-tab="quadrant"><span class="idx">05</span>QUADRANT</button>
+    <button class="tab-btn" data-tab="alltime"><span class="idx">06</span>ALL-TIME</button>
+    <button class="tab-btn" data-tab="trajectory"><span class="idx">07</span>TRAJECTORY</button>
+    <button class="tab-btn" data-tab="bracket"><span class="idx">08</span>BRACKET</button>
+    <button class="tab-btn" data-tab="simulator"><span class="idx">09</span>SIMULATOR</button>
   </nav>
 </header>
 
@@ -593,6 +594,19 @@
         </thead>
         <tbody id="rankingsBody"></tbody>
       </table>
+    </div>
+  </section>
+
+  <!-- ================= TEAM OVERVIEW ================= -->
+  <section id="teamoverview">
+    <div class="section-head">
+      <div class="eyebrow">2027 men's season — team-by-team</div>
+      <h2>Team overview</h2>
+      <p>Every 2027 men's game with Vegas open/close lines, CBBModel projections, and point-in-time ATS records. Power ranks use the performance-adjusted adj_rank.</p>
+    </div>
+
+    <div class="today-panel">
+      <iframe id="teamOverviewFrame" class="today-frame active" src="https://maphsa44.github.io/Maprankings_Website_Data/Team_Overview_2027.html" title="2027 men's team overview" loading="lazy"></iframe>
     </div>
   </section>
 
@@ -920,6 +934,10 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     document.getElementById(btn.dataset.tab).classList.add('active');
     if (btn.dataset.tab === 'today') {
       const frame = document.querySelector('.today-frame.active');
+      if (frame) setTimeout(() => fitTodayFrame(frame), 0);
+    }
+    if (btn.dataset.tab === 'teamoverview') {
+      const frame = document.getElementById('teamOverviewFrame');
       if (frame) setTimeout(() => fitTodayFrame(frame), 0);
     }
   });
