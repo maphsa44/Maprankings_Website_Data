@@ -944,6 +944,9 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 });
 
 /* ---------------- Today's matchups ---------------- */
+const teamOverviewFrame = document.getElementById('teamOverviewFrame');
+if (teamOverviewFrame) teamOverviewFrame.addEventListener('load', () => fitTodayFrame(teamOverviewFrame));
+
 function fitTodayFrame(frame) {
   try {
     const doc = frame.contentDocument;
