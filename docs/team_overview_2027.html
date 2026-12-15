@@ -10722,6 +10722,10 @@ const buttons = [...document.querySelectorAll('.team-list button')];
 const sortBtns = [...document.querySelectorAll('.sort-btn')];
 const list = document.querySelector('.team-list');
 const search = document.getElementById('team-search');
+function reportHeight(){
+  if(window.parent === window) return;
+  parent.postMessage({type: 'today-matchups-height', height: Math.ceil(document.documentElement.scrollHeight)}, '*');
+}
 function filterList(){
   const q = (search.value || '').toLowerCase();
   buttons.forEach(b => { b.hidden = !b.dataset.team.toLowerCase().includes(q); });
@@ -10752,6 +10756,7 @@ function selectTeam(team){
   buttons.forEach(b => b.classList.toggle('active', b.dataset.team === team));
   if(search.value){ search.value = ''; filterList(); }
   if(location.hash.slice(1) !== encodeURIComponent(team)){ location.hash = encodeURIComponent(team); }
+  requestAnimationFrame(reportHeight);
 }
 buttons.forEach(b => { b.onclick = () => selectTeam(b.dataset.team); });
 search.addEventListener('input', filterList);
@@ -10765,6 +10770,8 @@ const names = buttons.map(b => b.dataset.team);
 if(!names.includes(start)){ start = names[0]; }
 sortTeams('rank');
 if(start){ selectTeam(start); }
+window.addEventListener('load', reportHeight);
+if(document.fonts && document.fonts.ready){ document.fonts.ready.then(reportHeight); }
 </script>
 </body>
 </html>
