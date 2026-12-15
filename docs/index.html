@@ -278,6 +278,7 @@
     background: var(--bg);
   }
   .today-frame.active { display: block; }
+  iframe.overview-frame { height: 1500px; }
   .today-fallback {
     color: var(--muted-dim);
     font-family: 'IBM Plex Mono', monospace;
@@ -524,6 +525,7 @@
     .matchup-grid { grid-template-columns: 1fr; }
     .vs-badge { transform: rotate(90deg); }
     .today-frame { height: 1100px; }
+    iframe.overview-frame { height: 1800px; }
     .scoreboard .team-block .score { font-size: 48px; }
     .section-head h2 { font-size: 32px; }
     nav { overflow-x: auto; }
@@ -606,7 +608,7 @@
     </div>
 
     <div class="today-panel">
-      <iframe id="teamOverviewFrame" class="today-frame active" src="https://maphsa44.github.io/Maprankings_Website_Data/Team_Overview_2027.html" title="2027 men's team overview" loading="lazy"></iframe>
+      <iframe id="teamOverviewFrame" class="today-frame overview-frame active" src="https://maphsa44.github.io/Maprankings_Website_Data/Team_Overview_2027.html" title="2027 men's team overview" loading="lazy"></iframe>
     </div>
   </section>
 
