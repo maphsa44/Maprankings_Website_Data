@@ -631,7 +631,7 @@
     <div class="section-head">
       <div class="eyebrow">Tale of the tape — <span class="year-badge" id="yearBadgeMatchup">2026</span></div>
       <h2>Build a matchup</h2>
-      <p>Pick any two teams from the selected season. This runs the same opponent-adjusted efficiency formula that seeds the trained model, live in your browser.</p>
+      <p>Pick any two teams from the selected season. This runs the trained CBBModel — the same gradient-boosted home/away score models behind Today's Matchups — live in your browser.</p>
     </div>
 
     <div class="site-toggle" id="siteToggle">
@@ -686,7 +686,7 @@
       <div class="margin-readout" id="marginReadout"></div>
 
       <div class="methodology-note">
-        Live estimate from the opponent-adjusted efficiency formula (AdjO × opponent AdjD, tempo-scaled). Home-court advantage is team-specific — estimated from each team's own prior-season home performance (shrunk toward the D1 average for teams with limited history) rather than a flat league constant. Win probability comes from an isotonic calibration curve fit on tens of thousands of real historical games (regular season plus prior tournaments), separately for each league, rather than a fixed statistical assumption — this is also what powers the Rankings and All-Time tabs' win percentages now.
+        Live estimate from the trained CBBModel: two gradient-boosted regression trees (home and away) over each team's opponent-adjusted efficiency, tempo, strength of schedule and a log5 baseline, with extreme ratings blended toward that baseline. Win probability comes from the model's historical score residuals (normally distributed, 3.2-point home-court edge; neutral-site games average both home/away orientations). This is the same model used by Today's Matchups; the Rankings, All-Time and Simulator tabs use the isotonic calibration curve.
       </div>
     </div>
   </section>
@@ -853,7 +853,7 @@
 
 <footer>
   Built on NCAA Division I box scores: 124,529 men's games (2003–2026) and 87,187 women's games (2010–2026). Efficiency ratings, strength of schedule, and win probability are model estimates, not guarantees. Men's and women's are modeled completely independently — separate ratings, separate home-court estimates, separate win-probability calibration.<br>
-  *Pre-game win accuracy (73.3% men's / 77.6% women's) uses only ratings computed from games played before that game, with no knowledge of the season's outcome. Season-long ratings shown elsewhere on this site (Rankings, Quadrant, All-Time) are retrospective season summaries, not standalone pre-game predictions, and will read a few points higher since they have the benefit of the full season. Win probability throughout the site comes from an isotonic calibration curve fit on real historical outcomes rather than a fixed statistical assumption. For the women's tournament specifically, 1-4 seeds are treated as playing true home games in Rounds 1-2 (per actual NCAA rules), using each team's own historical home-court performance — the men's tournament remains fully neutral-site throughout, matching its actual format.
+  *Pre-game win accuracy (73.3% men's / 77.6% women's) uses only ratings computed from games played before that game, with no knowledge of the season's outcome. Season-long ratings shown elsewhere on this site (Rankings, Quadrant, All-Time) are retrospective season summaries, not standalone pre-game predictions, and will read a few points higher since they have the benefit of the full season. Win probability in the Rankings, All-Time and Simulator tabs comes from an isotonic calibration curve fit on real historical outcomes, while the Matchup and Today's Matchups tabs use the trained CBBModel's residual-based win probability. For the women's tournament specifically, 1-4 seeds are treated as playing true home games in Rounds 1-2 (per actual NCAA rules), using each team's own historical home-court performance — the men's tournament remains fully neutral-site throughout, matching its actual format.
 </footer>
 
 
@@ -891,6 +891,7 @@ let DATA = getYearData(currentYear);
 
 const D1_AVG_EFF = 105.0;
 const LEAGUE_HCA = 3.2; // fallback when a team has no team-specific HCA estimate yet
+
 
 
 /* ---------------- League selector ---------------- */
@@ -1350,26 +1351,140 @@ function calibratedWinProb(margin, league) {
   return ys[lo] + t * (ys[hi] - ys[lo]);
 }
 
+/* CBB_MODEL_INFERENCE_START */
+function cbbTreeValue(tree, x) {
+  const features = tree[0], thresholds = tree[1], left = tree[2], right = tree[3], values = tree[4];
+  let node = 0;
+  while (features[node] >= 0) {
+    node = x[features[node]] <= thresholds[node] ? left[node] : right[node];
+  }
+  return values[node];
+}
+
+function cbbModelScore(trees, baseline, x) {
+  let out = baseline;
+  for (let i = 0; i < trees.length; i++) out += cbbTreeValue(trees[i], x);
+  return out;
+}
+
+function cbbStatIndex(model) {
+  const ix = {};
+  for (let i = 0; i < model.stat_cols.length; i++) ix[model.stat_cols[i]] = i;
+  return ix;
+}
+
+function cbbLog5(h, a, neutral, model) {
+  const ix = cbbStatIndex(model);
+  const poss = (h[ix.adj_t] + a[ix.adj_t]) / 2;
+  const expHome = h[ix.adj_o] * a[ix.adj_d] / model.d1_avg;
+  const expAway = a[ix.adj_o] * h[ix.adj_d] / model.d1_avg;
+  const hca = neutral ? 0 : model.hca;
+  return {
+    poss,
+    home: expHome * poss / 100 + hca / 2,
+    away: expAway * poss / 100 - hca / 2,
+  };
+}
+
+function cbbFeatureVector(h, a, neutral, model, base) {
+  const ix = cbbStatIndex(model);
+  const vals = {
+    home_adj_o: h[ix.adj_o], home_adj_d: h[ix.adj_d], home_adj_t: h[ix.adj_t],
+    away_adj_o: a[ix.adj_o], away_adj_d: a[ix.adj_d], away_adj_t: a[ix.adj_t],
+    neutral_site: neutral ? 1 : 0,
+    possessions: base.poss,
+    baseline_home_pts: base.home,
+    baseline_away_pts: base.away,
+    eff_margin: (h[ix.adj_o] - h[ix.adj_d]) - (a[ix.adj_o] - a[ix.adj_d]),
+    home_sos_net: h[ix.sos_net], away_sos_net: a[ix.sos_net],
+    home_sos_opp_o: h[ix.sos_opp_o], home_sos_opp_d: h[ix.sos_opp_d],
+    away_sos_opp_o: a[ix.sos_opp_o], away_sos_opp_d: a[ix.sos_opp_d],
+    sos_diff: h[ix.sos_net] - a[ix.sos_net],
+  };
+  return model.features.map(name => vals[name]);
+}
+
+function cbbExtrapolationWeight(env, h, a, model) {
+  if (!env) return 0;
+  const ix = cbbStatIndex(model);
+  const ratings = [
+    ['adj_o', h[ix.adj_o]], ['adj_d', h[ix.adj_d]], ['adj_t', h[ix.adj_t]],
+    ['adj_o', a[ix.adj_o]], ['adj_d', a[ix.adj_d]], ['adj_t', a[ix.adj_t]],
+  ];
+  let weight = 0;
+  for (let i = 0; i < ratings.length; i++) {
+    const col = ratings[i][0], value = ratings[i][1];
+    const e = env[col];
+    if (!e) continue;
+    let over;
+    if (value > e[1]) over = value - e[1];
+    else if (value < e[0]) over = e[0] - value;
+    else continue;
+    weight = Math.max(weight, Math.min(1.0, over / Math.max(0.5 * e[2], 1.0)));
+  }
+  return weight;
+}
+
+function cbbPredictScores(homeName, awayName, season, neutral, model) {
+  const seasonStats = model.team_stats[String(season)];
+  if (!seasonStats) return null;
+  const h = seasonStats[homeName], a = seasonStats[awayName];
+  if (!h || !a) return null;
+  const base = cbbLog5(h, a, neutral, model);
+  const x = cbbFeatureVector(h, a, neutral, model, base);
+  let ph = cbbModelScore(model.home_trees, model.baseline_home, x);
+  let pa = cbbModelScore(model.away_trees, model.baseline_away, x);
+  const w = cbbExtrapolationWeight(model.envelopes[String(season)], h, a, model);
+  if (w > 0) {
+    ph = (1 - w) * ph + w * base.home;
+    pa = (1 - w) * pa + w * base.away;
+  }
+  return [ph, pa];
+}
+
+function cbbNormCdf(z) {
+  // Abramowitz & Stegun 7.1.26 (|err| < 1.5e-7)
+  const sign = z < 0 ? -1 : 1;
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return 0.5 * (1 + sign * y);
+}
+
+function cbbPredict(homeName, awayName, season, neutral, model) {
+  const scores = cbbPredictScores(homeName, awayName, season, neutral, model);
+  if (!scores) return null;
+  let ph = scores[0], pa = scores[1];
+  if (neutral) {
+    const swap = cbbPredictScores(awayName, homeName, season, true, model);
+    if (!swap) return null;
+    ph = (ph + swap[1]) / 2;
+    pa = (pa + swap[0]) / 2;
+  }
+  const margin = ph - pa;
+  const std = Math.hypot(model.std_home, model.std_away);
+  return { homeScore: ph, awayScore: pa, homeProb: cbbNormCdf(margin / std) };
+}
+/* CBB_MODEL_INFERENCE_END */
+
 function predict(nameA, nameB, site) {
   const a = teamMap[nameA], b = teamMap[nameB];
   if (!a || !b) return null;
+  const model = CBB_MODELS[currentLeague];
+  if (!model) return null;
 
-  // site: 'home' => A hosts, 'away' => B hosts, 'neutral' => no hca
-  let hcaA = 0, hcaB = 0;
-  if (site === 'home') hcaA = a.hca ?? LEAGUE_HCA;
-  if (site === 'away') hcaB = b.hca ?? LEAGUE_HCA;
+  // site: 'home' => A hosts, 'away' => B hosts, 'neutral'
+  let homeName = nameA, awayName = nameB, neutral = false, swap = false;
+  if (site === 'away') { homeName = nameB; awayName = nameA; swap = true; }
+  else if (site === 'neutral') { neutral = true; }
 
-  const poss = (a.adj_t + b.adj_t) / 2;
-  const expEffA = a.adj_o * b.adj_d / D1_AVG_EFF;
-  const expEffB = b.adj_o * a.adj_d / D1_AVG_EFF;
-  const netHcaA = hcaA - hcaB; // positive if A hosts
-  const finalScoreA = expEffA * poss / 100 + netHcaA / 2;
-  const finalScoreB = expEffB * poss / 100 - netHcaA / 2;
+  const res = cbbPredict(homeName, awayName, String(currentYear), neutral, model);
+  if (!res) return null;
 
-  const margin = finalScoreA - finalScoreB;
-  const probA = calibratedWinProb(margin, currentLeague);
-
-  return { scoreA: finalScoreA, scoreB: finalScoreB, margin, probA, probB: 1 - probA };
+  const scoreA = swap ? res.awayScore : res.homeScore;
+  const scoreB = swap ? res.homeScore : res.awayScore;
+  const probA = swap ? 1 - res.homeProb : res.homeProb;
+  return { scoreA, scoreB, margin: scoreA - scoreB, probA, probB: 1 - probA };
 }
 
 document.getElementById('predictBtn').addEventListener('click', () => {
@@ -1393,10 +1508,9 @@ document.getElementById('predictBtn').addEventListener('click', () => {
   document.getElementById('blockA').classList.toggle('winner', aWins);
   document.getElementById('blockB').classList.toggle('winner', !aWins);
 
-  const hostTeam = teamMap[siteMode === 'home' ? nameA : nameB];
-  const hcaUsed = hostTeam ? (hostTeam.hca ?? 3.2) : null;
-  const siteText = siteMode === 'home' ? `${nameA} hosts (+${hcaUsed.toFixed(1)} HCA)`
-                  : siteMode === 'away' ? `${nameB} hosts (+${hcaUsed.toFixed(1)} HCA)`
+  const modelHca = CBB_MODELS[currentLeague]?.hca ?? LEAGUE_HCA;
+  const siteText = siteMode === 'home' ? `${nameA} hosts (+${modelHca.toFixed(1)} HCA)`
+                  : siteMode === 'away' ? `${nameB} hosts (+${modelHca.toFixed(1)} HCA)`
                   : 'Neutral court';
   document.getElementById('siteNote').textContent = siteText.toUpperCase();
 
