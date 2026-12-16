@@ -686,7 +686,7 @@
       <div class="margin-readout" id="marginReadout"></div>
 
       <div class="methodology-note">
-        Live estimate from the trained CBBModel: two gradient-boosted regression trees (home and away) over each team's opponent-adjusted efficiency, tempo, strength of schedule and a log5 baseline, with extreme ratings blended toward that baseline. Win probability comes from the model's historical score residuals (normally distributed, 3.2-point home-court edge; neutral-site games average both home/away orientations). This is the same model used by Today's Matchups; the Rankings, All-Time and Simulator tabs use the isotonic calibration curve.
+        Live estimate from the trained CBBModel: two gradient-boosted regression trees (home and away) over each team's opponent-adjusted efficiency, tempo, strength of schedule and a log5 baseline, with extreme ratings blended toward that baseline. Win probability comes from the model's historical score residuals (normally distributed, 3.2-point home-court edge; neutral-site games average both home/away orientations). This is the same model used by Today's Matchups, Bracket and Simulator; the Rankings and All-Time tabs use the isotonic calibration curve. Bracket predictions are neutral-site for both genders, while the Simulator keeps the women's 1-4 seed home-game rule in Rounds 1-2 using the model's 3.2-point home-court edge.
       </div>
     </div>
   </section>
@@ -810,7 +810,7 @@
     <div class="section-head">
       <div class="eyebrow">Tournament bracket — <span class="year-badge" id="yearBadgeBracket">2026</span></div>
       <h2>Round by round</h2>
-      <p id="bracketDescription">Every actual tournament game, with the model's pre-tournament predicted score and win probability alongside the real result. Correct calls and misses are marked separately.</p>
+      <p id="bracketDescription">Every actual tournament game, with the CBBModel's pre-tournament predicted score and win probability alongside the real result. Predictions use neutral-site CBBModel estimates for both genders; correct calls and misses are marked from the model favorite.</p>
     </div>
     <div id="bracketEmptyState" style="display:none; text-align:center; padding: 60px 20px; color: var(--muted-dim); font-family:'IBM Plex Mono',monospace; font-size:13px;">
       No seeded bracket available for this season.
@@ -828,7 +828,7 @@
     <div class="section-head">
       <div class="eyebrow">Monte Carlo — <span class="year-badge" id="yearBadgeSimulator">2026</span></div>
       <h2>Simulate 1,000 brackets</h2>
-      <p>Every matchup is decided by a weighted random draw against the model's win probability — an 80% favorite wins in roughly 800 of 1,000 simulated brackets, not all 1,000. Each round's outcome feeds the next, so upsets can cascade unpredictably, same as a real bracket pool. Only available for the season without tournament results yet.</p>
+      <p>Every matchup is decided by a weighted random draw against the trained CBBModel's win probability — an 80% favorite wins in roughly 800 of 1,000 simulated brackets, not all 1,000. Each round's outcome feeds the next, so upsets can cascade unpredictably, same as a real bracket pool. Only available for the season without tournament results yet.</p>
     </div>
     <div id="simulatorUnavailable" style="display:none; text-align:center; padding: 60px 20px; color: var(--muted-dim); font-family:'IBM Plex Mono',monospace; font-size:13px;">
       Simulation is only available for a season with a seeded bracket but no results yet. Pick that season from the dropdown above.
@@ -853,7 +853,7 @@
 
 <footer>
   Built on NCAA Division I box scores: 124,529 men's games (2003–2026) and 87,187 women's games (2010–2026). Efficiency ratings, strength of schedule, and win probability are model estimates, not guarantees. Men's and women's are modeled completely independently — separate ratings, separate home-court estimates, separate win-probability calibration.<br>
-  *Pre-game win accuracy (73.3% men's / 77.6% women's) uses only ratings computed from games played before that game, with no knowledge of the season's outcome. Season-long ratings shown elsewhere on this site (Rankings, Quadrant, All-Time) are retrospective season summaries, not standalone pre-game predictions, and will read a few points higher since they have the benefit of the full season. Win probability in the Rankings, All-Time and Simulator tabs comes from an isotonic calibration curve fit on real historical outcomes, while the Matchup and Today's Matchups tabs use the trained CBBModel's residual-based win probability. For the women's tournament specifically, 1-4 seeds are treated as playing true home games in Rounds 1-2 (per actual NCAA rules), using each team's own historical home-court performance — the men's tournament remains fully neutral-site throughout, matching its actual format.
+  *Pre-game win accuracy (73.3% men's / 77.6% women's) uses only ratings computed from games played before that game, with no knowledge of the season's outcome. Season-long ratings shown elsewhere on this site (Rankings, Quadrant, All-Time) are retrospective season summaries, not standalone pre-game predictions, and will read a few points higher since they have the benefit of the full season. Win probability in the Rankings and All-Time tabs comes from an isotonic calibration curve fit on real historical outcomes, while the Matchup, Today's Matchups, Bracket and Simulator tabs use the trained CBBModel's residual-based win probability. Bracket predictions use neutral-site estimates for both genders. In the Simulator, women's 1-4 seeds are treated as playing true home games in Rounds 1-2 (per actual NCAA rules) using the CBBModel's 3.2-point home-court edge, while the men's tournament remains fully neutral-site throughout, matching its actual format.
 </footer>
 
 
@@ -2033,10 +2033,42 @@ renderTrajectoryTopN();
 
 /* ---------------- Bracket tab ---------------- */
 const ROUND_ORDER = ['First Four', 'Round of 64', 'Round of 32', 'Sweet 16', 'Elite 8', 'Final Four', 'Championship'];
+const CBB_TOURNAMENT_PRED_CACHE = new Map();
+
+function cbbTournamentPrediction(team1, team2, season, neutral) {
+  const model = CBB_MODELS[currentLeague];
+  if (!model || !team1 || !team2) return null;
+  const key = `${currentLeague}|${season}|${neutral ? 'N' : 'H'}|${team1}|${team2}`;
+  if (CBB_TOURNAMENT_PRED_CACHE.has(key)) return CBB_TOURNAMENT_PRED_CACHE.get(key);
+  const res = cbbPredict(team1, team2, String(season), neutral, model);
+  const out = res ? { score1: res.homeScore, score2: res.awayScore, prob1: res.homeProb } : null;
+  CBB_TOURNAMENT_PRED_CACHE.set(key, out);
+  return out;
+}
+
+function withTournamentModelPrediction(g, season, hasResults) {
+  const pred = cbbTournamentPrediction(g.team1, g.team2, season, true);
+  if (!pred) return g;
+  const out = {
+    ...g,
+    pred_score1: pred.score1,
+    pred_score2: pred.score2,
+    pred_prob1: pred.prob1,
+  };
+  const favorite = pred.prob1 >= 0.5 ? g.team1 : g.team2;
+  if (hasResults) {
+    if (g.winner) out.correct = g.winner === favorite;
+  } else {
+    out.winner = favorite;
+  }
+  return out;
+}
 
 function renderMatchupCard(g, hasResults) {
-  const p1 = g.pred_prob1 != null ? Math.round(g.pred_prob1 * 100) : null;
+  const prob1 = g.pred_prob1;
+  const p1 = prob1 != null ? Math.round(prob1 * 100) : null;
   const p2 = p1 != null ? 100 - p1 : null;
+  const favorite = prob1 != null ? (prob1 >= 0.5 ? g.team1 : g.team2) : g.team2;
   let cls = 'matchup-card';
   let badge = '';
   if (hasResults && g.correct === true) { cls += ' correct'; badge = '<span class="mc-badge">CORRECT</span>'; }
@@ -2057,7 +2089,7 @@ function renderMatchupCard(g, hasResults) {
       <span class="mc-score">${score2}</span>
     </div>
     <div class="mc-meta">
-      <span>Model favored ${p1 != null && p1 >= p2 ? g.team1 : g.team2} ${p1 != null ? Math.max(p1, p2) : '–'}%</span>
+      <span>Model favored ${favorite} ${p1 != null ? Math.max(p1, p2) : '–'}%</span>
       ${badge}
     </div>
   </div>`;
@@ -2081,11 +2113,12 @@ function renderTreeBox(g, left, top, hasResults) {
   else if (hasResults && g.correct === false) cls += ' incorrect';
   else if (!hasResults) cls += ' projected';
 
-  const p1 = g.pred_prob1 != null ? Math.round(g.pred_prob1 * 100) : null;
+  const prob1 = g.pred_prob1;
+  const p1 = prob1 != null ? Math.round(prob1 * 100) : null;
   let metaLine = '';
   if (p1 != null) {
     const p2 = 100 - p1;
-    const favTeam = p1 >= p2 ? g.team1 : g.team2;
+    const favTeam = prob1 >= 0.5 ? g.team1 : g.team2;
     const favPct = Math.max(p1, p2);
     metaLine = hasResults
       ? `Model: ${Math.round(g.pred_score1)}–${Math.round(g.pred_score2)} (${favTeam} ${favPct}%)`
@@ -2174,11 +2207,12 @@ function renderBracketTab() {
   emptyState.style.display = 'none';
   sectionToggle.style.display = 'flex';
   descEl.textContent = bd.has_results
-    ? "Every actual tournament game, with the model's pre-tournament predicted score and win probability alongside the real result. Correct calls and misses are marked separately."
-    : "Seeds are set but the tournament hasn't been played yet — this shows the model's projected bracket, advancing the favorite at every round.";
+    ? "Every actual tournament game, with the CBBModel's pre-tournament predicted score and win probability alongside the real result. Predictions use neutral-site CBBModel estimates for both genders; correct calls and misses are marked from the model favorite."
+    : "Seeds are set but the tournament hasn't been played yet — this shows the CBBModel's projected bracket, advancing the favorite at every round.";
 
+  const games = bd.games.map(g => withTournamentModelPrediction(g, currentYear, bd.has_results));
   const byRound = {};
-  bd.games.forEach(g => { (byRound[g.round] = byRound[g.round] || []).push(g); });
+  games.forEach(g => { (byRound[g.round] = byRound[g.round] || []).push(g); });
 
   if (bracketSection === 'playin') {
     const games = (byRound['First Four'] || []).sort((a, b) => a.position - b.position);
@@ -2237,21 +2271,19 @@ function getTopologyFor(league) {
 }
 
 function simulatorPredict(team1, team2, roundName, teamToSeedNum) {
-  const a = teamMap[team1], b = teamMap[team2];
-  if (!a || !b) return { score1: 0, score2: 0, prob1: 0.5 };
-  let hcaTerm = 0;
+  let home = team1, away = team2, swap = false, neutral = true;
   if (currentLeague === 'womens' && (roundName === 'Round of 64' || roundName === 'Round of 32')) {
     const n1 = teamToSeedNum[team1] ?? 99, n2 = teamToSeedNum[team2] ?? 99;
-    if (n1 <= 4 && n1 < n2) hcaTerm = a.hca ?? LEAGUE_HCA;
-    else if (n2 <= 4 && n2 < n1) hcaTerm = -(b.hca ?? LEAGUE_HCA);
+    if (n1 <= 4 && n1 < n2) neutral = false;
+    else if (n2 <= 4 && n2 < n1) { neutral = false; home = team2; away = team1; swap = true; }
   }
-  const poss = (a.adj_t + b.adj_t) / 2;
-  const exp1 = a.adj_o * b.adj_d / D1_AVG_EFF;
-  const exp2 = b.adj_o * a.adj_d / D1_AVG_EFF;
-  const score1 = exp1 * poss / 100 + hcaTerm / 2;
-  const score2 = exp2 * poss / 100 - hcaTerm / 2;
-  const prob1 = calibratedWinProb(score1 - score2, currentLeague);
-  return { score1, score2, prob1 };
+  const res = cbbTournamentPrediction(home, away, currentYear, neutral);
+  if (!res) return { score1: 0, score2: 0, prob1: 0.5 };
+  return {
+    score1: swap ? res.score2 : res.score1,
+    score2: swap ? res.score1 : res.score2,
+    prob1: swap ? 1 - res.prob1 : res.prob1,
+  };
 }
 
 // mirrors the Python _compute_positions logic, but for the client-side topology
