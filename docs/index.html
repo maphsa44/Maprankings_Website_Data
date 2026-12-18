@@ -972,12 +972,26 @@ function syncTodayMatchups(league) {
 
 window.addEventListener('message', (event) => {
   const data = event.data;
-  if (!data || data.type !== 'today-matchups-height') return;
-  document.querySelectorAll('.today-frame').forEach(frame => {
-    if (frame.contentWindow === event.source && Number(data.height) > 0) {
-      frame.style.height = Math.max(420, Number(data.height)) + 'px';
-    }
-  });
+  if (!data) return;
+  if (data.type === 'today-matchups-height') {
+    document.querySelectorAll('.today-frame').forEach(frame => {
+      if (frame.contentWindow === event.source && Number(data.height) > 0) {
+        frame.style.height = Math.max(420, Number(data.height)) + 'px';
+      }
+    });
+    return;
+  }
+  if (data.type === 'today-matchups-scroll') {
+    const offset = Number(data.offset);
+    if (!Number.isFinite(offset)) return;
+    const frame = Array.from(document.querySelectorAll('.today-frame'))
+      .find(f => f.contentWindow === event.source);
+    if (!frame) return;
+    const header = document.querySelector('header');
+    const headerHeight = header ? header.getBoundingClientRect().height : 0;
+    const frameTop = frame.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo({ top: Math.max(0, frameTop + offset - headerHeight - 12), behavior: 'smooth' });
+  }
 });
 
 document.querySelectorAll('.today-frame').forEach(frame => {
